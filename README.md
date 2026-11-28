@@ -13,7 +13,7 @@
 SVG واحد → هندسة مُوحّدة بإحداثيات الخط → UFO → OTF + TTF → فحص الجداول → HarfBuzz → مجموعة اختبار التشكيل
 ```
 
-الاختبارات الحالية: Python 31 · Rust 17 · الواجهة 103 — كلها ناجحة. تفاصيل التحقق البصري والوصولي للمرحلة 9 في [`PLAN/PHASE9_QA_REPORT.md`](PLAN/PHASE9_QA_REPORT.md)، وشاشة الرئيسية وسجل المشاريع في [`PLAN/PROJECT_HOME.md`](PLAN/PROJECT_HOME.md)، وفتح الخطوط المحلية كنسخة عمل في [`PLAN/LOCAL_FONT_IMPORT.md`](PLAN/LOCAL_FONT_IMPORT.md).
+الاختبارات الحالية: Python 31 · Rust 18 · الواجهة 103 — كلها ناجحة. تفاصيل التحقق البصري والوصولي للمرحلة 9 في [`PLAN/PHASE9_QA_REPORT.md`](PLAN/PHASE9_QA_REPORT.md)، وشاشة الرئيسية وسجل المشاريع في [`PLAN/PROJECT_HOME.md`](PLAN/PROJECT_HOME.md)، وفتح الخطوط المحلية كنسخة عمل في [`PLAN/LOCAL_FONT_IMPORT.md`](PLAN/LOCAL_FONT_IMPORT.md).
 
 ## التشغيل
 

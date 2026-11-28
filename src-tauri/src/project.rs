@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -155,10 +156,80 @@ pub(crate) fn write_project(root: &Path, project: &Project) -> Result<(), String
     Ok(())
 }
 
+fn code_point_of(unicode: &str) -> Option<u32> {
+    let hex = unicode.strip_prefix("U+")?;
+    if !(4..=6).contains(&hex.len()) || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(hex, 16).ok()?;
+    if value > 0x10FFFF || (0xD800..=0xDFFF).contains(&value) {
+        return None;
+    }
+    Some(value)
+}
+
+fn arabic_first(cp: u32) -> (u8, u32) {
+    let core = (0x0621..=0x064A).contains(&cp);
+    let arabic = (0x0600..=0x06FF).contains(&cp)
+        || (0x0750..=0x077F).contains(&cp)
+        || (0x08A0..=0x08FF).contains(&cp)
+        || (0xFB50..=0xFDFF).contains(&cp)
+        || (0xFE70..=0xFEFF).contains(&cp);
+    (
+        if core {
+            0
+        } else if arabic {
+            1
+        } else {
+            2
+        },
+        cp,
+    )
+}
+
+/// Older working copies were built from every internal font record, so they
+/// opened on `.notdef`/`glyphNNNNN` slots with no Unicode — shown as '?' in the
+/// inventory. Repair them on read so no schema change or new field is needed.
+fn repair_legacy_font_import(project: &mut Project) -> usize {
+    let before = project.glyph_slots.len();
+    let mut seen = HashSet::new();
+    project.glyph_slots.retain(|slot| {
+        let from_font = slot
+            .import
+            .as_ref()
+            .map(|info| info.mode == "font_import")
+            .unwrap_or(false);
+        if !from_font {
+            return true;
+        }
+        code_point_of(&slot.unicode)
+            .map(|cp| seen.insert(cp))
+            .unwrap_or(false)
+    });
+    let all_from_font = project.glyph_slots.iter().all(|slot| {
+        slot.import
+            .as_ref()
+            .map(|info| info.mode == "font_import")
+            .unwrap_or(false)
+    });
+    if all_from_font {
+        project.glyph_slots.sort_by(|left, right| {
+            let a = code_point_of(&left.unicode)
+                .map(arabic_first)
+                .unwrap_or((3, 0));
+            let b = code_point_of(&right.unicode)
+                .map(arabic_first)
+                .unwrap_or((3, 0));
+            a.cmp(&b).then_with(|| left.slot_id.cmp(&right.slot_id))
+        });
+    }
+    before - project.glyph_slots.len()
+}
+
 pub(crate) fn read_project(root: &Path) -> Result<(Project, Vec<String>), String> {
     let file = project_file(root);
     let raw = fs::read_to_string(&file).map_err(|e| format!("تعذّر قراءة المشروع: {e}"))?;
-    let project: Project =
+    let mut project: Project =
         serde_json::from_str(&raw).map_err(|e| format!("ملف المشروع غير صالح: {e}"))?;
     let family = project
         .schema_version
@@ -172,7 +243,7 @@ pub(crate) fn read_project(root: &Path) -> Result<(Project, Vec<String>), String
             project.schema_version
         ));
     }
-    let notes = if project.schema_version == SCHEMA_VERSION {
+    let mut notes = if project.schema_version == SCHEMA_VERSION {
         Vec::new()
     } else {
         vec![format!(
@@ -180,6 +251,12 @@ pub(crate) fn read_project(root: &Path) -> Result<(Project, Vec<String>), String
             project.schema_version, SCHEMA_VERSION
         )]
     };
+    let repaired = repair_legacy_font_import(&mut project);
+    if repaired > 0 {
+        notes.push(format!(
+            "تم تنظيف {repaired} سجلاً داخلياً غير معيّن Unicode من نسخة الخط؛ تظهر الحروف المعيّنة فقط."
+        ));
+    }
     Ok((project, notes))
 }
 
@@ -327,7 +404,11 @@ pub fn open_project(path: String) -> Result<ProjectHandle, String> {
     if !migration_notes.is_empty() {
         project.schema_version = SCHEMA_VERSION.into();
         project.updated_at = now_iso();
-        write_project(&root, &project)?;
+        // A moved or changed source font must not prevent opening the working
+        // copy; the in-memory repair still applies, only persistence is skipped.
+        if verify_source_lock(&root).is_ok() {
+            write_project(&root, &project)?;
+        }
     }
     Ok(ProjectHandle {
         path: root.to_string_lossy().into_owned(),
@@ -409,6 +490,7 @@ pub fn restore_project(path: String, backup: String) -> Result<ProjectHandle, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::{GlyphSlot, ImportInfo};
 
     fn temp_parent() -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -474,6 +556,51 @@ mod tests {
             1000,
         );
         assert!(result.is_err());
+        fs::remove_dir_all(&parent).unwrap();
+    }
+
+    #[test]
+    fn opening_legacy_font_copy_drops_unmapped_records_and_orders_arabic_first() {
+        let parent = temp_parent();
+        let mut project = Project::new("Legacy", "Legacy", "Regular", 1000);
+        let slot = |id: &str, unicode: &str| GlyphSlot {
+            slot_id: id.into(),
+            character_name: unicode.into(),
+            unicode: unicode.into(),
+            glyph_name: id.into(),
+            import: Some(ImportInfo {
+                mode: "font_import".into(),
+                ..ImportInfo::default()
+            }),
+            ..GlyphSlot::default()
+        };
+        project.glyph_slots = vec![
+            slot("notdef", ""),
+            slot("A", "U+0041"),
+            slot("beh", "U+0628"),
+            slot("hidden", ""),
+            slot("A-alt", "U+0041"),
+            slot("alef", "U+0627"),
+        ];
+        let root = parent.join("legacy.afsp");
+        create_project_dirs(&root).unwrap();
+        write_project(&root, &project).unwrap();
+
+        let handle = open_project(root.to_string_lossy().into_owned()).unwrap();
+        let ids: Vec<&str> = handle
+            .project
+            .glyph_slots
+            .iter()
+            .map(|slot| slot.slot_id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["alef", "beh", "A"]);
+        assert!(handle
+            .migration_notes
+            .iter()
+            .any(|note| note.contains("تنظيف")));
+        let (reopened, notes) = read_project(&root).unwrap();
+        assert_eq!(reopened.glyph_slots.len(), 3);
+        assert!(notes.is_empty());
         fs::remove_dir_all(&parent).unwrap();
     }
 
