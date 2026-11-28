@@ -14,6 +14,7 @@
 - تثبيت/إلغاء تثبيت، وإزالة **من السجل فقط** مع نص مرئي يوضّح أن ملفات المشروع لا تُحذف.
 - حالة «غير متاح» عند اختفاء مجلد المشروع أو تعذّر قراءته، مع إمكانية إزالته من السجل.
 - فتح البطاقة يستدعي `open_project` ثم ينتقل إلى «مساحة العمل»، تماماً كما يفتح Adobe مستنداً من شاشة البدء.
+- زر «فتح خط محلي» في شريط الإجراءات وحالة الفراغ يفتح حوار استيراد TTF/OTF إلى نسخة عمل `.afsp` جديدة بلا تعديل على المصدر (انظر [`LOCAL_FONT_IMPORT.md`](LOCAL_FONT_IMPORT.md)).
 
 ##الحدود البرمجية
 
@@ -33,8 +34,8 @@
 
 ##التحقق
 
-- `npm test`: 100/100 (منها اختبارات السجل واختبارات عرض HomePanel).
+- `npm test`: 103/103 (منها اختبارات السجل واختبارات عرض HomePanel وتطبيع بيانات استيراد الخط).
 - `npm run build`: ناجح.
-- `cargo test --manifest-path src-tauri/Cargo.toml`: 15/15، بما فيها `project_summaries_refresh_metadata_and_flag_missing_projects`.
-- `uv run --project engine pytest -q`: 27/27.
-- Playwright على 1440×900 و1280×800 و1024×768 و820×900: axe 0 serious/critical، overflow 0، أخطاء console 0، بحث وتصفية وتثبيت وإزالة وفتح وعودة إلى الرئيسية تعمل. اللقطات: `PLAN/review-home-*.png`.
+- `cargo test --manifest-path src-tauri/Cargo.toml`: 17/17، بما فيها `project_summaries_refresh_metadata_and_flag_missing_projects` واختبارات حماية الخط المصدر.
+- `uv run --project engine pytest -q`: 30/30.
+- Playwright على 1440×900 و1280×800 و1024×768 و820×900: axe 0 serious/critical، overflow 0، أخطاء console 0، بحث وتصفية وتثبيت وإزالة وفتح وعودة إلى الرئيسية تعمل. اللقطات: `PLAN/review-home-*.png` و`PLAN/review-font-import-*.png`.

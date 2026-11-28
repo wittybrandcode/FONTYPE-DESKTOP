@@ -1161,6 +1161,21 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .shortcuts-grid li { display: flex; justify-content: space-between; align-items: center; gap: 9px; font-size: 10.5px; color: var(--text-2); }
 .shortcut-keys { display: flex; gap: 3px; flex: 0 0 auto; }
 .project-dialog { width: min(440px, 100%); }
+.font-dialog { width: min(520px, 100%); }
+.font-import-guard {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 10px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+  font-size: var(--fs-xs); line-height: 1.7;
+}
+.font-import-guard svg { flex: 0 0 auto; color: var(--accent); }
+.font-import-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.font-import-summary > div { padding: 7px 9px; background: var(--surface-2); border: 1px solid var(--line); min-width: 0; }
+.font-import-summary dt { color: var(--muted); font-size: var(--fs-2xs); }
+.font-import-summary dd { margin: 2px 0 0; font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+.font-import-parent { display: flex; gap: 6px; align-items: center; }
+.font-import-parent input { flex: 1; min-width: 0; }
+.font-import-warnings { margin: 6px 0 0; padding-inline-start: 18px; color: var(--muted); font-size: var(--fs-2xs); }
+.font-import-error { margin: 10px 0 0; padding: 8px 10px; border-inline-start: 2px solid var(--danger); background: var(--surface-2); color: var(--danger); font-size: var(--fs-xs); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 
 /* ---------- Toasts & status bar ---------- */

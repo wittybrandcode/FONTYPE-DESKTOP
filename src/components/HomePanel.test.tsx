@@ -28,6 +28,7 @@ function render(recents: RecentProject[], view: "grid" | "list" = "grid") {
       onPrefs={() => {}}
       onNew={() => {}}
       onBrowse={() => {}}
+      onOpenFont={() => {}}
       onOpen={() => {}}
       onTogglePin={() => {}}
       onRemove={() => {}}

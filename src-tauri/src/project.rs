@@ -1,16 +1,17 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::contracts::{
     now_iso, BuildRecord, Project, ProjectHandle, ShapingOptions, SCHEMA_VERSION,
 };
 use crate::inventory::generate_slots;
 
-fn safe_name(name: &str) -> Result<String, String> {
+pub(crate) fn safe_name(name: &str) -> Result<String, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Err("اسم المشروع لا يمكن أن يكون فارغاً.".into());
@@ -23,6 +24,86 @@ fn safe_name(name: &str) -> Result<String, String> {
 
 fn project_file(root: &Path) -> PathBuf {
     root.join("project.json")
+}
+
+fn source_lock_file(root: &Path) -> PathBuf {
+    root.join("source-lock.json")
+}
+
+/// Side-car written by the font-import flow. It is deliberately outside the
+/// `.afsp` schema: no field is added to `project.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceLock {
+    pub source_path: String,
+    pub fingerprint: String,
+    pub created_at: String,
+}
+
+pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file =
+        fs::File::open(path).map_err(|e| format!("تعذّر فتح الخط المصدر للتحقق من البصمة: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|e| format!("تعذّر حساب بصمة الخط المصدر: {e}"))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("sha256:{:x}", hasher.finalize()))
+}
+
+pub(crate) fn write_source_lock(
+    root: &Path,
+    source_path: &str,
+    fingerprint: &str,
+) -> Result<(), String> {
+    let lock = SourceLock {
+        source_path: source_path.to_string(),
+        fingerprint: fingerprint.to_string(),
+        created_at: now_iso(),
+    };
+    let serialized = serde_json::to_string_pretty(&lock)
+        .map_err(|e| format!("تعذّر تسلسل قفل الخط المصدر: {e}"))?;
+    fs::write(source_lock_file(root), serialized)
+        .map_err(|e| format!("تعذّر كتابة قفل الخط المصدر: {e}"))
+}
+
+/// Every write path goes through this check. It refuses to touch a project
+/// created from a local font when that font was changed, moved into the
+/// project, or used directly as a write target.
+pub(crate) fn verify_source_lock(root: &Path) -> Result<(), String> {
+    let raw = match fs::read_to_string(source_lock_file(root)) {
+        Ok(value) => value,
+        Err(_) => return Ok(()),
+    };
+    let lock: SourceLock =
+        serde_json::from_str(&raw).map_err(|e| format!("قفل الخط المصدر غير صالح: {e}"))?;
+    let source = PathBuf::from(&lock.source_path);
+    if !source.is_file() {
+        return Err("الخط المصدر غير متاح؛ لا يمكن الحفظ قبل استعادته في مساره الأصلي.".into());
+    }
+    let source_canonical = source
+        .canonicalize()
+        .map_err(|e| format!("تعذّر التحقق من مسار الخط المصدر: {e}"))?;
+    let root_canonical = root
+        .canonicalize()
+        .map_err(|e| format!("تعذّر التحقق من مسار المشروع: {e}"))?;
+    if source_canonical == root_canonical || source_canonical.starts_with(&root_canonical) {
+        return Err("لا يمكن الحفظ داخل ملف الخط المصدر أو استبداله.".into());
+    }
+    if project_file(&root_canonical) == source_canonical {
+        return Err("لا يمكن كتابة بيانات المشروع فوق ملف الخط المصدر.".into());
+    }
+    let actual = sha256_file(&source_canonical)?;
+    if actual != lock.fingerprint {
+        return Err("تغيّرت بصمة الخط المصدر بعد الاستيراد؛ الحفظ ممنوع لحماية الملف الأصلي.".into());
+    }
+    Ok(())
 }
 
 fn normalize_root(path: String) -> Result<PathBuf, String> {
@@ -61,6 +142,7 @@ fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn write_project(root: &Path, project: &Project) -> Result<(), String> {
+    verify_source_lock(root)?;
     let destination = project_file(root);
     let temporary = root.join("project.json.tmp");
     let serialized =
@@ -194,6 +276,14 @@ pub fn project_summaries(paths: Vec<String>) -> Vec<ProjectSummary> {
         .collect()
 }
 
+pub(crate) fn create_project_dirs(root: &Path) -> Result<(), String> {
+    for folder in ["glyphs", "normalized", "previews", "reports", "output"] {
+        fs::create_dir_all(root.join(folder))
+            .map_err(|e| format!("تعذّر إنشاء بنية المشروع: {e}"))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn create_project(
     parent: String,
@@ -210,10 +300,7 @@ pub fn create_project(
     if root.exists() {
         return Err("يوجد مشروع بهذا الاسم في المجلد المحدد.".into());
     }
-    for folder in ["glyphs", "normalized", "previews", "reports", "output"] {
-        fs::create_dir_all(root.join(folder))
-            .map_err(|e| format!("تعذّر إنشاء بنية المشروع: {e}"))?;
-    }
+    create_project_dirs(&root)?;
     let mut project = Project::new(&name, &family, &style, upm);
     project.glyph_slots = generate_slots(project.font.units_per_em)?;
     write_project(&root, &project)?;
@@ -310,6 +397,7 @@ pub fn backup_project(path: String) -> Result<String, String> {
 #[tauri::command]
 pub fn restore_project(path: String, backup: String) -> Result<ProjectHandle, String> {
     let root = normalize_root(path)?;
+    verify_source_lock(&root)?;
     let source = PathBuf::from(backup);
     if !source.join("project.json").is_file() {
         return Err("المجلد المحدد ليس نسخة احتياطية صالحة.".into());

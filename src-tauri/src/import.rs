@@ -6,7 +6,7 @@ use serde_json::Value;
 use tauri::command;
 
 use crate::contracts::{now_iso, GlyphSlot, ImportInfo, SourceRevision, ValidationFinding};
-use crate::project::{read_project, write_project};
+use crate::project::{read_project, verify_source_lock, write_project};
 
 fn normalize_root(path: String) -> Result<PathBuf, String> {
     let mut root = PathBuf::from(path);
@@ -69,6 +69,7 @@ pub fn import_svg(
     mode: Option<String>,
 ) -> Result<GlyphSlot, String> {
     let root = normalize_root(path)?;
+    verify_source_lock(&root)?;
     let (mut project, _) = read_project(&root)?;
     let index = project
         .glyph_slots

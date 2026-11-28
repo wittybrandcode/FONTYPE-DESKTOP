@@ -17,6 +17,7 @@ interface Props {
   onPrefs: (prefs: HomePrefs) => void;
   onNew: () => void;
   onBrowse: () => void;
+  onOpenFont: () => void;
   onOpen: (path: string) => void;
   onTogglePin: (path: string) => void;
   onRemove: (path: string) => void;
@@ -45,6 +46,7 @@ export default function HomePanel({
   onPrefs,
   onNew,
   onBrowse,
+  onOpenFont,
   onOpen,
   onTogglePin,
   onRemove,
@@ -77,6 +79,9 @@ export default function HomePanel({
             </button>
             <button type="button" className="ui-button" onClick={onBrowse}>
               <Icon name="folderOpen" size={14} /> فتح مشروع موجود
+            </button>
+            <button type="button" className="ui-button" onClick={onOpenFont}>
+              <Icon name="ufo" size={14} /> فتح خط محلي
             </button>
           </div>
         </div>
@@ -156,10 +161,13 @@ export default function HomePanel({
           <div className="home-empty panel">
             <span className="home-empty-icon"><Icon name="folderOpen" size={26} /></span>
             <h3>لا توجد مشاريع في السجل بعد</h3>
-            <p>أنشئ مشروعاً جديداً، أو افتح مجلد مشروع بصيغة .afsp ليظهر هنا.</p>
+            <p>أنشئ مشروعاً جديداً، افتح خطاً محلياً كنسخة عمل، أو افتح مجلد مشروع بصيغة .afsp ليظهر هنا.</p>
             <div className="home-empty-actions">
               <button type="button" className="ui-button ui-button--primary" onClick={onNew}>
                 <Icon name="plus" size={14} /> إنشاء مشروع
+              </button>
+              <button type="button" className="ui-button" onClick={onOpenFont}>
+                <Icon name="ufo" size={14} /> فتح خط محلي
               </button>
               <button type="button" className="ui-button" onClick={onBrowse}>
                 <Icon name="folderOpen" size={14} /> فتح مشروع

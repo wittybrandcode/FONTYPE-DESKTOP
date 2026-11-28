@@ -1,6 +1,7 @@
 mod anchors;
 mod contracts;
 mod engine;
+mod font_import;
 mod import;
 mod inventory;
 mod paths;
@@ -16,6 +17,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             project::project_summaries,
             project::create_project,
+            font_import::create_project_from_font,
             project::open_project,
             project::save_project,
             project::set_shaping_options,

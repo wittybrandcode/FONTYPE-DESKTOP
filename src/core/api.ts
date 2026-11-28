@@ -5,6 +5,7 @@ import type {
   Anchor,
   AnchorSpec,
   BuildRecord,
+  CreateProjectFromFontArgs,
   GlyphSlot,
   GlobalMetrics,
   Guide,
@@ -30,6 +31,10 @@ export const api = {
     (await invoke<ProjectSummary[] | null>("project_summaries", { paths })) ?? [],
   createProject: (args: CreateProjectArgs) =>
     invoke<ProjectHandle>("create_project", args),
+  createProjectFromFont: (args: CreateProjectFromFontArgs) =>
+    invoke<ProjectHandle>("create_project_from_font", { ...args }),
+  importFont: (fontPath: string) =>
+    runEngineJob("import_font", { fontPath }),
   openProject: (path: string) => invoke<ProjectHandle>("open_project", { path }),
   saveProject: (path: string, project: Project) =>
     invoke<void>("save_project", { path, project }),

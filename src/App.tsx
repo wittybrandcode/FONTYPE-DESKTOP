@@ -19,6 +19,7 @@ import type { ProjectHandle } from "./core/types";
 import BuildPanel from "./components/BuildPanel";
 import HomePanel from "./components/HomePanel";
 import EnginePanel from "./components/EnginePanel";
+import FontImportDialog from "./ui/FontImportDialog";
 import GlyphWorkspace, { type EditorActions } from "./components/GlyphWorkspace";
 import InventoryPanel from "./components/InventoryPanel";
 import ProjectPanel from "./components/ProjectPanel";
@@ -67,6 +68,7 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [fontImportOpen, setFontImportOpen] = useState(false);
   const [editor, setEditor] = useState<EditorActions | null>(null);
   const toastId = useRef(0);
   const registerEditor = useCallback((actions: EditorActions | null) => setEditor(actions), []);
@@ -197,6 +199,10 @@ export default function App() {
     }
   }
 
+  function openFontImport() {
+    setFontImportOpen(true);
+  }
+
   async function openRecentProject(path: string) {
     try {
       activateProject(await api.openProject(path));
@@ -282,6 +288,7 @@ export default function App() {
     })),
     { id: "new-project", label: "مشروع جديد", description: "إنشاء مشروع .afsp محلي", group: "المشروع", icon: "plus", shortcut: "Ctrl+N", run: () => setNewProjectOpen(true) },
     { id: "open-project", label: "فتح مشروع", description: "فتح مجلد مشروع .afsp من القرص المحلي", group: "المشروع", icon: "folderOpen", shortcut: "Ctrl+O", run: () => void openProject() },
+    { id: "open-font", label: "فتح خط محلي كنسخة عمل", description: "استيراد TTF/OTF إلى مشروع .afsp قابل للتحرير دون تعديل المصدر", group: "المشروع", icon: "ufo", run: openFontImport },
     { id: "save-project", label: "حفظ المشروع", description: "كتابة التغييرات إلى ملف المشروع", group: "المشروع", icon: "save", shortcut: "Ctrl+S", run: () => void saveProject() },
     { id: "backup-project", label: "نسخة احتياطية", description: "إنشاء نسخة احتياطية من المشروع الحالي", group: "المشروع", icon: "archive", run: () => void backupProject() },
     { id: "build", label: "بناء الخط", description: "الانتقال إلى لوحة البناء والمعاينة", group: "المشروع", icon: "pulse", shortcut: "Ctrl+B", run: () => setTab("build") },
@@ -302,6 +309,7 @@ export default function App() {
       items: [
         { id: "new", label: "مشروع جديد…", shortcut: "Ctrl+N", icon: "plus", run: () => setNewProjectOpen(true) },
         { id: "open", label: "فتح مشروع…", shortcut: "Ctrl+O", icon: "folderOpen", run: () => void openProject() },
+        { id: "open-font", label: "فتح خط محلي كنسخة عمل…", icon: "ufo", run: openFontImport },
         { id: "save", label: "حفظ المشروع", shortcut: "Ctrl+S", icon: "save", disabled: !project, run: () => void saveProject() },
         { id: "backup", label: "نسخة احتياطية", icon: "archive", disabled: !project, separatorBefore: true, run: () => void backupProject() },
         { id: "restore", label: "استعادة نسخة احتياطية…", icon: "history", disabled: !project, run: () => { setTab("build"); showNotice("استخدم قسم النسخ الاحتياطي في لوحة البناء", "ok"); } },
@@ -366,6 +374,7 @@ export default function App() {
       <div className="tool-bar" role="toolbar" aria-label="أدوات التطبيق">
         <IconButton icon="plus" label="مشروع جديد" shortcut="Ctrl+N" onClick={() => setNewProjectOpen(true)} />
         <IconButton icon="folderOpen" label="فتح مشروع" shortcut="Ctrl+O" onClick={() => void openProject()} />
+        <IconButton icon="ufo" label="فتح خط محلي كنسخة عمل" onClick={openFontImport} />
         <IconButton icon="save" label="حفظ المشروع" shortcut="Ctrl+S" disabled={!project} onClick={() => void saveProject()} />
         <ToolbarDivider />
         <IconButton icon="undo" label="تراجع" shortcut="Ctrl+Z" disabled={!editor?.canUndo} onClick={() => editor?.undo()} />
@@ -498,6 +507,7 @@ export default function App() {
               onPrefs={setHomePrefs}
               onNew={() => setNewProjectOpen(true)}
               onBrowse={() => void openProject()}
+              onOpenFont={openFontImport}
               onOpen={(path) => void openRecentProject(path)}
               onTogglePin={(path) => setRecents((list) => togglePin(list, path))}
               onRemove={removeFromRecents}
@@ -521,7 +531,7 @@ export default function App() {
                   title="لا يوجد مستند مفتوح"
                   description="ثلاث خطوات تفصلك عن أول خط عربي قابل للبناء."
                   steps={[
-                    "أنشئ مشروعاً محلياً بصيغة .afsp أو افتح مشروعاً موجوداً.",
+                    "أنشئ مشروعاً محلياً، أو افتح خط TTF/OTF كنسخة عمل قابلة للتحرير.",
                     "استورد SVG لكل شكل من أشكال الحرف في خانته المخصصة.",
                     "اضبط المساطر والمراسي، ثم راجع التحقق قبل بناء الخط.",
                   ]}
@@ -529,6 +539,7 @@ export default function App() {
                   action={
                     <>
                       <button type="button" className="primary" onClick={() => setNewProjectOpen(true)}>مشروع جديد</button>
+                      <button type="button" onClick={openFontImport}>فتح خط محلي</button>
                       <button type="button" onClick={() => void openProject()}>فتح مشروع</button>
                     </>
                   }
@@ -610,6 +621,12 @@ export default function App() {
       <ProjectDialog
         open={newProjectOpen}
         onClose={() => setNewProjectOpen(false)}
+        onCreated={(handle) => { recordProject(handle); setProject(handle); setTab("workspace"); }}
+        onNotice={showNotice}
+      />
+      <FontImportDialog
+        open={fontImportOpen}
+        onClose={() => setFontImportOpen(false)}
         onCreated={(handle) => { recordProject(handle); setProject(handle); setTab("workspace"); }}
         onNotice={showNotice}
       />

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from typing import Any, Callable
 
-from . import build, health, importer, preview, source, spike
+from . import build, font_import, health, importer, preview, source, spike
 from .protocol import EngineError, decode, emit
 
 Emitter = Callable[[str, str, dict[str, Any]], None]
@@ -26,6 +26,8 @@ def dispatch(request: dict[str, Any], send: Emitter) -> None:
             send(job_id, "result", result)
         elif command == "inspect_svg":
             send(job_id, "result", importer.inspect_svg(params))
+        elif command == "import_font":
+            send(job_id, "result", font_import.import_font(params))
         elif command == "build_source":
             send(job_id, "result", source.build_source(params))
         elif command == "build_font":
