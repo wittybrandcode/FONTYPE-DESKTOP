@@ -17,17 +17,26 @@ def _rectangle(width: float, height: float):
     return pen.glyph()
 
 
-def _make_font(path: Path, upm: int = 1000) -> None:
+def _make_font(
+    path: Path,
+    upm: int = 1000,
+    glyph_order: list[str] | None = None,
+    cmap: dict[int, str] | None = None,
+) -> None:
     builder = FontBuilder(upm, isTTF=True)
-    builder.setupGlyphOrder([".notdef", "beh"])
-    builder.setupCharacterMap({0x0628: "beh"})
+    order = glyph_order or [".notdef", "beh"]
+    mapping = cmap or {0x0628: "beh"}
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap(mapping)
     builder.setupGlyf(
         {
-            ".notdef": TTGlyphPen(None).glyph(),
-            "beh": _rectangle(upm * 0.5, upm * 0.6),
+            name: _rectangle(upm * 0.5, upm * 0.6)
+            if name != ".notdef"
+            else TTGlyphPen(None).glyph()
+            for name in order
         }
     )
-    builder.setupHorizontalMetrics({".notdef": (upm * 0.5, 0), "beh": (upm * 0.6, 0)})
+    builder.setupHorizontalMetrics({name: (upm * 0.6, 0) for name in order})
     builder.setupHorizontalHeader(ascent=int(upm * 0.8), descent=int(-upm * 0.2))
     builder.setupNameTable({"familyName": "Test Arabic", "styleName": "Regular"})
     builder.setupOS2(sTypoAscender=int(upm * 0.8), sTypoDescender=int(-upm * 0.2))
@@ -61,8 +70,8 @@ def test_import_font_reads_all_glyphs_without_touching_source(tmp_path):
     assert result["familyName"] == "Test Arabic"
     assert result["styleName"] == "Regular"
     assert result["upm"] == 1000
-    assert [glyph["glyphName"] for glyph in result["glyphs"]] == [".notdef", "beh"]
-    imported = result["glyphs"][1]
+    assert [glyph["glyphName"] for glyph in result["glyphs"]] == ["beh"]
+    imported = result["glyphs"][0]
     assert imported["unicode"] == "U+0628"
     assert imported["group"] == "letters"
     assert imported["previewPath"].startswith("M")
@@ -81,8 +90,35 @@ def test_import_font_scales_uncommon_upm_to_project_unit(tmp_path):
     assert not errors
     result = results[0]
     assert result["upm"] == 1000
-    assert abs(result["glyphs"][1]["advanceWidth"] - 600) < 2
+    assert abs(result["glyphs"][0]["advanceWidth"] - 600) < 2
     assert any("1024" in warning for warning in result["warnings"])
+
+
+def test_import_font_skips_unmapped_internal_glyphs_and_starts_arabic(tmp_path):
+    """A font must open as its mapped characters, not .notdef/glyphNNNNN/'?'
+
+    Regression for the working copy showing question marks and Latin junk
+    before the Arabic letters of the source font.
+    """
+    font_path = tmp_path / "mixed.ttf"
+    _make_font(
+        font_path,
+        glyph_order=[".notdef", "glyph00001", "A", "beh", "unmapped_alt"],
+        cmap={0x0628: "beh", 0x0041: "A"},
+    )
+
+    results, errors = _import({"fontPath": str(font_path)})
+
+    assert not errors
+    result = results[0]
+    names = [glyph["glyphName"] for glyph in result["glyphs"]]
+    assert names[0] == "beh"
+    assert "A" in names
+    assert ".notdef" not in names
+    assert "glyph00001" not in names
+    assert "unmapped_alt" not in names
+    assert all(glyph["unicode"] for glyph in result["glyphs"])
+    assert any("تم تجاهل" in warning for warning in result["warnings"])
 
 
 def test_import_font_rejects_unsupported_or_missing_files(tmp_path):

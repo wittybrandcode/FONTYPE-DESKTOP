@@ -37,5 +37,5 @@
 - `npm test`: 103/103 (منها اختبارات السجل واختبارات عرض HomePanel وتطبيع بيانات استيراد الخط).
 - `npm run build`: ناجح.
 - `cargo test --manifest-path src-tauri/Cargo.toml`: 17/17، بما فيها `project_summaries_refresh_metadata_and_flag_missing_projects` واختبارات حماية الخط المصدر.
-- `uv run --project engine pytest -q`: 30/30.
+- `uv run --project engine pytest -q`: 31/31.
 - Playwright على 1440×900 و1280×800 و1024×768 و820×900: axe 0 serious/critical، overflow 0، أخطاء console 0، بحث وتصفية وتثبيت وإزالة وفتح وعودة إلى الرئيسية تعمل. اللقطات: `PLAN/review-home-*.png` و`PLAN/review-font-import-*.png`.

@@ -8,6 +8,7 @@ font units, together with the SHA-256 fingerprint of the source file.
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -60,6 +61,31 @@ def _count_path(path: str) -> tuple[int, int]:
     contours = path.count("M")
     segments = sum(path.count(token) for token in ("L", "C", "Q"))
     return contours, segments
+
+
+def _drawable_codepoint(cp: int) -> bool:
+    """Only real characters become editable slots; controls and spaces do not."""
+
+    try:
+        category = unicodedata.category(chr(cp))
+    except (ValueError, OverflowError):
+        return False
+    return not category.startswith("C") and not category.startswith("Z")
+
+
+def _arabic_first(cp: int) -> tuple[int, int]:
+    """Open a font on its Arabic letters, not on .notdef or Latin fallback glyphs."""
+
+    if 0x0621 <= cp <= 0x064A:
+        return (0, cp)  # core Arabic letters open the project
+    arabic = (
+        0x0600 <= cp <= 0x06FF
+        or 0x0750 <= cp <= 0x077F
+        or 0x08A0 <= cp <= 0x08FF
+        or 0xFB50 <= cp <= 0xFDFF
+        or 0xFE70 <= cp <= 0xFEFF
+    )
+    return (1 if arabic else 2, cp)
 
 
 def import_font(params: dict[str, Any]) -> dict[str, Any]:
@@ -124,24 +150,41 @@ def import_font(params: dict[str, Any]) -> dict[str, Any]:
             cmap = font.getBestCmap() or {}
         except Exception:
             cmap = {}
-        codepoints: dict[str, list[int]] = {}
-        for codepoint, glyph_name in cmap.items():
-            codepoints.setdefault(str(glyph_name), []).append(int(codepoint))
-        for values in codepoints.values():
-            values.sort()
-
         glyph_order = list(font.getGlyphOrder())
         if not glyph_order:
             raise EngineError("FONT_INVALID", "الخط لا يحتوي على محارف.")
         if len(glyph_order) > MAX_GLYPHS:
             raise EngineError("FONT_TOO_LARGE", "عدد محارف الخط يتجاوز الحد المسموح.")
+        order_names = set(glyph_order)
+
+        # One editable slot per mapped, drawable Unicode character. Internal
+        # records (.notdef, glyphNNNNN, hidden composites) are never slots, so
+        # a font opens on its real characters instead of '?' placeholders.
+        codepoints_by_name: dict[str, list[int]] = {}
+        codepoint_to_name: dict[int, str] = {}
+        for codepoint, glyph_name in cmap.items():
+            cp = int(codepoint)
+            name = str(glyph_name)
+            if name not in order_names or not _drawable_codepoint(cp):
+                continue
+            codepoints_by_name.setdefault(name, []).append(cp)
+            codepoint_to_name.setdefault(cp, name)
+        for values in codepoints_by_name.values():
+            values.sort()
+        ordered_codepoints = sorted(codepoint_to_name, key=_arabic_first)
+        if not ordered_codepoints:
+            raise EngineError(
+                "FONT_INVALID", "الخط لا يحتوي على محارف معيّنة Unicode قابلة للتحرير."
+            )
 
         glyph_set = font.getGlyphSet()
         glyphs: list[dict[str, Any]] = []
         warnings: list[str] = []
         matrix = (scale, 0.0, 0.0, scale, 0.0, 0.0)
+        skipped = len(glyph_order) - len(set(codepoint_to_name.values()))
 
-        for glyph_name in glyph_order:
+        for cp in ordered_codepoints:
+            glyph_name = codepoint_to_name[cp]
             try:
                 recording = RecordingPen()
                 glyph_set[glyph_name].draw(recording)
@@ -168,22 +211,22 @@ def import_font(params: dict[str, Any]) -> dict[str, Any]:
             left_bearing = _number(left_bearing) * scale
             right_bearing = advance - (bounds[2] - bounds[0]) - left_bearing
 
-            points = codepoints.get(glyph_name, [])
-            first_cp = points[0] if points else None
-            group = _group_for(first_cp)
-            slot_id = f"font-{glyph_name}"
+            points = codepoints_by_name.get(glyph_name, [cp])
+            group = _group_for(cp)
+            slot_id = f"font-U{cp:04X}"
             contours, segments = _count_path(preview_path)
-            character_name = f"U+{first_cp:04X}" if first_cp is not None else glyph_name
-            unicode_value = f"U+{first_cp:04X}" if first_cp is not None else ""
+            character_name = f"U+{cp:04X}"
+            unicode_value = character_name
             findings: list[dict[str, str]] = []
-            if len(points) > 1:
-                extras = ", ".join(f"U+{cp:04X}" for cp in points[1:])
+            extras = [point for point in points if point != cp]
+            if extras:
+                extras_text = ", ".join(f"U+{point:04X}" for point in extras)
                 findings.append(
                     {
                         "severity": "info",
                         "code": "FONT_ALT_UNICODES",
                         "slotId": slot_id,
-                        "message": f"رموز إضافية تشير إلى هذا الحرف: {extras}",
+                        "message": f"رموز إضافية تشير إلى هذا الحرف: {extras_text}",
                         "hint": "يمكن إضافة رموز بديلة لاحقاً من خصائص الخانة.",
                     }
                 )
@@ -204,7 +247,7 @@ def import_font(params: dict[str, Any]) -> dict[str, Any]:
                     "characterName": character_name,
                     "unicode": unicode_value,
                     "glyphName": glyph_name,
-                    "form": _form_for(first_cp, group),
+                    "form": _form_for(cp, group),
                     "joiningType": "U",
                     "group": group,
                     "markClass": group if group == "marks" else None,
@@ -220,6 +263,10 @@ def import_font(params: dict[str, Any]) -> dict[str, Any]:
                 }
             )
 
+        if skipped > 0:
+            warnings.append(
+                f"تم تجاهل {skipped} سجلاً داخلياً غير معيّن Unicode (مثل .notdef والمحارف المخفية)."
+            )
         if scale != 1.0:
             warnings.append(
                 f"تم تحويل الوحدة من {source_upm} إلى {target_upm} ليناسب المشروع."
