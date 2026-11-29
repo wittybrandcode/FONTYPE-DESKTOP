@@ -106,6 +106,62 @@ def test_build_font_compiles_and_writes_report(tmp_path):
         font.close()
 
 
+def test_build_font_exports_renamed_font_as_new_font(tmp_path):
+    renamed = params(tmp_path)
+    renamed.update(
+        {
+            "familyName": "خطي الجديد",
+            "styleName": "عريض",
+            "version": "3.007",
+            "designer": "مصمم جديد",
+        }
+    )
+    result = build.build_font(renamed, lambda kind, data: None)
+
+    assert result["success"] is True, result["checks"]
+    assert result["checks"]["fontNamesMatch"] is True
+    postscript_name = "khtyaljdyd-396c79-aryd"
+    assert result["names"]["familyName"] == "خطي الجديد"
+    assert result["names"]["styleName"] == "عريض"
+    assert result["names"]["postScriptName"] == postscript_name
+
+    for fmt, path_text in result["artifacts"].items():
+        path = Path(path_text)
+        assert path.name == f"{postscript_name}.{fmt}"
+        font = TTFont(path, lazy=True)
+        names = {
+            record.nameID: record.toUnicode()
+            for record in font["name"].names
+            if record.platformID == 3 and record.platEncID == 1
+        }
+        assert names[1] == "خطي الجديد"
+        assert names[2] == "عريض"
+        assert names[4] == "خطي الجديد عريض"
+        assert names[5] == "3.007"
+        assert names[6] == postscript_name
+        font.close()
+
+    with open(result["reportPath"], encoding="utf-8") as handle:
+        report = json.load(handle)
+    assert report["names"]["postScriptName"] == postscript_name
+
+
+def test_build_keeps_imported_overlaps(tmp_path, monkeypatch):
+    commands = []
+    original_run = build.subprocess.run
+
+    def recording_run(command, **kwargs):
+        commands.append(command)
+        return original_run(command, **kwargs)
+
+    monkeypatch.setattr(build.subprocess, "run", recording_run)
+    result = build.build_font(params(tmp_path), lambda kind, data: None)
+
+    assert result["success"] is True
+    assert commands
+    assert "--keep-overlaps" in commands[0]
+
+
 def test_corpus_and_preview_use_compiled_font(tmp_path):
     result = build.build_font(params(tmp_path), lambda kind, data: None)
     ttf = result["artifacts"]["ttf"]

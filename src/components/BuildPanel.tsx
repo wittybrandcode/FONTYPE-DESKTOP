@@ -25,6 +25,7 @@ const CHECK_LABELS: Record<string, string> = {
   tablesPresent: "جداول الخط الإلزامية موجودة",
   outlinesPresent: "المخططات و cmap صالحان",
   unitsPerEmMatches: "UPM مطابق للمشروع",
+  fontNamesMatch: "اسم الخط الناتج مطابق للاسم المطلوب",
   allCodepointsMapped: "كل الرموز المستوردة مرتبطة",
   formFeaturesPresent: "ميزات الأشكال init/medi/fina مولّدة",
   positioningTablesPresent: "جداول GPOS و GDEF مولّدة",
@@ -242,6 +243,7 @@ export default function BuildPanel({ project, onProject, onNotice, onOpenSlot }:
   }
 
   const checks = (result?.checks ?? {}) as Record<string, boolean>;
+  const exportNames = (result?.names ?? {}) as Record<string, string>;
   const findings = findingsOf(result?.findings);
   const artifacts = (result?.artifacts ?? {}) as Record<string, string>;
   const features = (result?.features ?? {}) as Record<string, unknown>;
@@ -357,6 +359,13 @@ export default function BuildPanel({ project, onProject, onNotice, onOpenSlot }:
 
           {Array.isArray(features.features) ? (
             <p className="hint">ميزات مولّدة: <code>{(features.features as string[]).join(" ")}</code></p>
+          ) : null}
+
+          {exportNames.familyName ? (
+            <p className="hint">
+              اسم التصدير: <strong>{exportNames.familyName} {exportNames.styleName}</strong>
+              {" · "}<code dir="ltr">{exportNames.postScriptName}</code>
+            </p>
           ) : null}
 
           {findings.length > 0 ? (

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -66,6 +67,25 @@ def _feature_tags(font: TTFont, table: str) -> list[str]:
     return sorted({str(record.FeatureTag) for record in records})
 
 
+NAME_FIELDS = {
+    1: "familyName",
+    2: "styleName",
+    4: "fullName",
+    6: "postScriptName",
+}
+
+
+def _name_values(font: TTFont) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for record in font["name"].names:
+        if record.platformID != 3 or record.platEncID != 1:
+            continue
+        field = NAME_FIELDS.get(record.nameID)
+        if field and field not in values:
+            values[field] = record.toUnicode()
+    return values
+
+
 def _inspect(path: Path, model: source.ResolvedProject) -> dict[str, Any]:
     font = TTFont(path, lazy=True)
     try:
@@ -86,6 +106,7 @@ def _inspect(path: Path, model: source.ResolvedProject) -> dict[str, Any]:
             "allCodepointsMapped": mapped,
             "gsubFeatures": _feature_tags(font, "GSUB"),
             "gposFeatures": _feature_tags(font, "GPOS"),
+            **_name_values(font),
         }
     finally:
         font.close()
@@ -115,6 +136,13 @@ def _checks(
         )
         if model.anchor_count
         else all(item["hasGDEF"] for item in values),
+        "fontNamesMatch": all(
+            item.get("familyName") == model.family
+            and item.get("styleName") == model.style
+            and item.get("fullName") == f"{model.family} {model.style}".strip()
+            and item.get("postScriptName") == model.postscript_name
+            for item in values
+        ),
         "shapingReturnsGlyphs": True,
     }
 
@@ -140,7 +168,11 @@ def build_font(params: dict[str, Any], emit: Progress) -> dict[str, Any]:
     feature_result = feature_generator.generate(model, params.get("shaping") or {})
 
     _progress(emit, 0.26, "كتابة مصدر UFO")
-    ufo_path = out_dir / "source" / "fontype.ufo"
+    ufo_path = out_dir / "source" / f"{model.postscript_name}.ufo"
+    if ufo_path.is_dir():
+        shutil.rmtree(ufo_path)
+    elif ufo_path.exists():
+        ufo_path.unlink()
     ufo_writer.build_source_ufo(
         output_path=ufo_path,
         upm=model.upm,
@@ -166,6 +198,7 @@ def build_font(params: dict[str, Any], emit: Progress) -> dict[str, Any]:
         "ttf",
         "--output-dir",
         str(out_dir),
+        "--keep-overlaps",
     ]
     try:
         completed = subprocess.run(
@@ -251,6 +284,12 @@ def build_font(params: dict[str, Any], emit: Progress) -> dict[str, Any]:
             "featureText": feature_result.text,
         },
         "artifacts": {key: str(value.resolve()) for key, value in artifacts.items()},
+        "names": {
+            "familyName": model.family,
+            "styleName": model.style,
+            "fullName": f"{model.family} {model.style}".strip(),
+            "postScriptName": model.postscript_name,
+        },
         "inspection": inspection,
         "shaping": {"totalGlyphs": shaping["totalGlyphs"]},
         "checks": checks,
@@ -271,6 +310,7 @@ def build_font(params: dict[str, Any], emit: Progress) -> dict[str, Any]:
         "compilerLogPath": str(compiler_log.resolve()),
         "sourcePath": str(ufo_path.resolve()),
         "artifacts": report["artifacts"],
+        "names": report["names"],
         "inspection": inspection,
         "checks": checks,
         "findings": findings,

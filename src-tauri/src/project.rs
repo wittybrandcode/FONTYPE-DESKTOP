@@ -517,10 +517,14 @@ mod tests {
         assert_eq!(handle.project.font.units_per_em, 1000);
 
         let mut project = handle.project.clone();
+        project.font.family_name = "خط الاختبار الجديد".into();
+        project.font.style_name = "عريض".into();
         project.font.designer = "مصمم الاختبار".into();
         save_project(handle.path.clone(), project).unwrap();
 
         let reopened = open_project(handle.path.clone()).unwrap();
+        assert_eq!(reopened.project.font.family_name, "خط الاختبار الجديد");
+        assert_eq!(reopened.project.font.style_name, "عريض");
         assert_eq!(reopened.project.font.designer, "مصمم الاختبار");
         assert_eq!(reopened.project.schema_version, SCHEMA_VERSION);
         fs::remove_dir_all(&parent).unwrap();

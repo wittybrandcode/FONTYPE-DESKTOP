@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../core/api";
+import { exportNamePatch } from "../core/exportMetadata";
 import type { ProjectHandle } from "../core/types";
 import { PanelHeader, SectionLabel } from "../ui/components";
 import { Icon } from "../ui/icons";
@@ -23,6 +24,8 @@ export default function ProjectPanel({ project, onProject, onNotice }: Props) {
 
   useEffect(() => {
     if (!project) return;
+    setFamily(project.project.font.familyName);
+    setStyle(project.project.font.styleName);
     setVersion(project.project.font.version);
     setDesigner(project.project.font.designer);
     setCopyright(project.project.font.copyright);
@@ -82,6 +85,7 @@ export default function ProjectPanel({ project, onProject, onNotice }: Props) {
         ...project.project,
         font: {
           ...project.project.font,
+          ...exportNamePatch(family, style),
           version: version.trim() || "1.000",
           designer: designer.trim(),
           copyright: copyright.trim(),
@@ -155,7 +159,24 @@ export default function ProjectPanel({ project, onProject, onNotice }: Props) {
             </div>
 
             <SectionLabel icon="fileText">بيانات التصدير</SectionLabel>
+            <p className="hint">تُستخدم هذه الأسماء في ملفي OTF وTTF وفي جدول أسماء الخط عند البناء.</p>
             <div className="form-stack">
+              <label htmlFor="pp-export-family">اسم العائلة للخط المُصدَّر</label>
+              <input
+                id="pp-export-family"
+                value={family}
+                onChange={(e) => setFamily(e.target.value)}
+                placeholder="مثال: خط الربيع الجديد"
+                dir="rtl"
+              />
+              <label htmlFor="pp-export-style">النمط للخط المُصدَّر</label>
+              <input
+                id="pp-export-style"
+                value={style}
+                onChange={(e) => setStyle(e.target.value)}
+                placeholder="Regular"
+                dir="rtl"
+              />
               <label htmlFor="pp-version">الإصدار</label>
               <input id="pp-version" value={version} onChange={(e) => setVersion(e.target.value)} placeholder="1.000" dir="ltr" />
               <label htmlFor="pp-designer">المصمم</label>
