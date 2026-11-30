@@ -8,6 +8,7 @@ import {
   flipPlacement,
   majorStepFor,
   movePlacement,
+  movePlacements,
   rectFromPoints,
   rectsIntersect,
   rotatePlacementAround,
@@ -52,6 +53,18 @@ describe("viewport transforms", () => {
     const topLeft = worldToScreen({ x: 0, y: 1000 }, fitted);
     expect(topLeft.x).toBeGreaterThan(0);
     expect(topLeft.y).toBeGreaterThan(0);
+  });
+
+  it("applies one drag offset to every selected placement", () => {
+    const base: Record<string, Placement> = {
+      a: { x: 10, y: 20, scaleX: 1, scaleY: 1, rotation: 0 },
+      b: { x: -5, y: 30, scaleX: 0.8, scaleY: 0.8, rotation: 15 },
+    };
+    expect(movePlacements(base, 12, -8)).toEqual({
+      a: { x: 22, y: 12, scaleX: 1, scaleY: 1, rotation: 0 },
+      b: { x: 7, y: 22, scaleX: 0.8, scaleY: 0.8, rotation: 15 },
+    });
+    expect(base.a.x).toBe(10);
   });
 });
 

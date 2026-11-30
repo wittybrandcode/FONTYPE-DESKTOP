@@ -402,6 +402,17 @@ export function movePlacement(placement: Placement, dx: number, dy: number): Pla
   return { ...placement, x: placement.x + dx, y: placement.y + dy };
 }
 
+/** Applies the same transient offset to a set of dragged placements. */
+export function movePlacements(
+  placements: Record<string, Placement>,
+  dx: number,
+  dy: number,
+): Record<string, Placement> {
+  return Object.fromEntries(
+    Object.entries(placements).map(([id, placement]) => [id, movePlacement(placement, dx, dy)]),
+  );
+}
+
 /** Uniform scale keeps rotation exact when scaling around a world pivot. */
 export function scalePlacementAround(placement: Placement, pivot: Point, factor: number): Placement {
   return {

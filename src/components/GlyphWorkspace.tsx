@@ -25,6 +25,7 @@ import {
   fitViewport,
   flipPlacement,
   movePlacement,
+  movePlacements,
   rectFromPoints,
   rectsIntersect,
   rotatePlacementAround,
@@ -125,6 +126,13 @@ type Tool = "select" | "pan" | "path";
 type SelectionMode = "replace" | "add" | "toggle";
 type TransformField = "x" | "y" | "scaleX" | "scaleY" | "rotation";
 
+interface DragPreview {
+  dx: number;
+  dy: number;
+}
+
+type PointerSurface = "canvas" | "ruler-h" | "ruler-v";
+
 type DragState =
   | { kind: "pan"; startScreen: Point; startViewport: Viewport }
   | { kind: "marquee"; startWorld: Point; mode: SelectionMode; baseIds: string[] }
@@ -148,6 +156,7 @@ interface PointerData {
   clientY: number;
   altKey: boolean;
   shiftKey: boolean;
+  surface: PointerSurface;
 }
 
 interface TransformHandle {
@@ -308,6 +317,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const [snap, setSnap] = useState<SnapResult | null>(null);
   const [bypassed, setBypassed] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [selectionIds, setSelectionIds] = useState<string[]>(() => {
     const first = slots.find((slot) => slot.originalSvg)?.slotId ?? slots[0]?.slotId ?? "";
@@ -345,6 +355,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const spacePanRef = useRef(false);
   const spacePrevToolRef = useRef<Tool>("select");
   const dragRef = useRef<DragState | null>(null);
+  const dragPreviewRef = useRef<DragPreview | null>(null);
   const dragOriginRef = useRef<Project | null>(null);
   const pathOriginRef = useRef<Project | null>(null);
   const pathEditSlotRef = useRef<string | null>(null);
@@ -460,6 +471,13 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const xTicks = ruler.xTicks;
   const yTicks = ruler.yTicks;
 
+  /** Pointer drags stay local until pointer-up; artwork and guides share this preview. */
+  function effectivePlacement(slot: GlyphSlot): Placement {
+    return dragPreview && selectionIds.includes(slot.slotId)
+      ? movePlacement(slot.placement, dragPreview.dx, dragPreview.dy)
+      : slot.placement;
+  }
+
   const selectedSlots = useMemo(
     () => slots.filter((slot) => selectionIds.includes(slot.slotId) && slot.import?.previewPath),
     [slots, selectionIds],
@@ -477,11 +495,11 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 xMax: slot.import.bounds[2],
                 yMax: slot.import.bounds[3],
               },
-              placement: slot.placement,
+              placement: effectivePlacement(slot),
             }]
           : [],
       ),
-    [selectedSlots],
+    [selectedSlots, dragPreview, selectionIds],
   );
   const selectionWorldBounds = useMemo(() => selectionBounds(placedRects), [placedRects]);
   const selectionCenter = useMemo<Point | null>(
@@ -1072,8 +1090,20 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     };
   });
 
-  function localPoint(event: { clientX: number; clientY: number }): Point {
-    const rect = canvasRef.current?.getBoundingClientRect();
+  function pointerSurface(target: EventTarget | null): PointerSurface {
+    const element = target as Element | null;
+    if (element?.classList?.contains("ruler-h")) return "ruler-h";
+    if (element?.classList?.contains("ruler-v")) return "ruler-v";
+    return "canvas";
+  }
+
+  /** Ruler drags must use the ruler's own box; canvas drags use the canvas box. */
+  function localPoint(event: { clientX: number; clientY: number }, surface: PointerSurface = "canvas"): Point {
+    const element =
+      surface === "canvas"
+        ? canvasRef.current
+        : wrapRef.current?.querySelector<SVGSVGElement>(`.ruler.${surface}`) ?? null;
+    const rect = element?.getBoundingClientRect();
     return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
   }
 
@@ -1104,14 +1134,19 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     };
   }
 
-  function patchPlacementUpdates(updates: Array<{ id: string; placement: Placement }>) {
-    patchProject((current) => ({
+  function withPlacementUpdates(current: Project, updates: Array<{ id: string; placement: Placement }>): Project {
+    if (updates.length === 0) return current;
+    return {
       ...current,
       glyphSlots: current.glyphSlots.map((slot) => {
         const update = updates.find((item) => item.id === slot.slotId);
         return update ? { ...slot, placement: update.placement } : slot;
       }),
-    }));
+    };
+  }
+
+  function patchPlacementUpdates(updates: Array<{ id: string; placement: Placement }>) {
+    patchProject((current) => withPlacementUpdates(current, updates));
   }
 
   function beginDrag(state: DragState, event: ReactPointerEvent, slotIds: string[] = []) {
@@ -1119,6 +1154,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     dragOriginRef.current = latestRef.current.project.project;
     dragSlotIdsRef.current = slotIds;
     dragRef.current = state;
+    dragPreviewRef.current = null;
+    setDragPreview(null);
     setBypassed(event.altKey);
     setDragging(true);
   }
@@ -1147,6 +1184,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       clientY: event.clientY,
       altKey: event.altKey,
       shiftKey: event.shiftKey,
+      surface: pointerSurface(event.currentTarget),
     };
     pendingPointerRef.current = data;
     if (typeof requestAnimationFrame !== "function") {
@@ -1162,7 +1200,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   }
 
   function processPointer(data: PointerData) {
-    const screen = localPoint(data);
+    const screen = localPoint(data, data.surface);
     const world = screenToWorld(screen, latestRef.current.viewport);
     setPointer(world);
     const drag = dragRef.current;
@@ -1247,12 +1285,10 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         setSnap(null);
         currentSnapRef.current = null;
       }
-      patchPlacementUpdates(
-        Object.entries(drag.placements).map(([id, placement]) => ({
-          id,
-          placement: normalizePlacement(movePlacement(placement, dx, dy)),
-        })),
-      );
+      // Keep the project immutable until pointer-up. This prevents a full
+      // 699-slot App re-render (readiness, recents, path revisions) per frame.
+      dragPreviewRef.current = { dx, dy };
+      setDragPreview({ dx, dy });
       return;
     }
 
@@ -1394,12 +1430,22 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       setMarquee(null);
       marqueeRef.current = null;
     } else if (drag.kind !== "pan" && dragOriginRef.current) {
+      let snapshot = latestRef.current.project.project;
+      if (drag.kind === "move") {
+        const preview = dragPreviewRef.current;
+        if (preview && (preview.dx !== 0 || preview.dy !== 0)) {
+          const updates = Object.entries(movePlacements(drag.placements, preview.dx, preview.dy)).map(
+            ([id, placement]) => ({ id, placement: normalizePlacement(placement) }),
+          );
+          snapshot = withPlacementUpdates(snapshot, updates);
+          onProject({ ...latestRef.current.project, project: snapshot });
+        }
+      }
       setPast((items) => [
         ...items,
         { project: dragOriginRef.current as Project, slotIds: dragSlotIdsRef.current, label: "تحويل بالسحب" },
       ].slice(-60));
       setFuture([]);
-      const snapshot = latestRef.current.project.project;
       if (drag.kind === "move" || drag.kind === "scale" || drag.kind === "rotate") {
         const ids =
           dragSlotIdsRef.current.length > 0
@@ -1419,6 +1465,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     }
 
     dragRef.current = null;
+    dragPreviewRef.current = null;
+    setDragPreview(null);
     dragOriginRef.current = null;
     dragSlotIdsRef.current = [];
     currentSnapRef.current = null;
@@ -1801,7 +1849,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const zones = zonesVisible ? metricZones(metrics, selected) : [];
 
   function artworkTransformFor(slot: GlyphSlot): string {
-    const placement = slot.placement;
+    const placement = effectivePlacement(slot);
     return `translate(${viewport.x + placement.x * viewport.zoom} ${viewport.y - placement.y * viewport.zoom}) rotate(${-placement.rotation}) scale(${viewport.zoom * placement.scaleX} ${-viewport.zoom * placement.scaleY})`;
   }
 
@@ -2214,7 +2262,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               height={RULER_THICKNESS}
               aria-hidden="true"
               onPointerDown={(event) => {
-                const world = screenToWorld(localPoint(event), viewport);
+                const world = screenToWorld(localPoint(event, "ruler-h"), viewport);
                 const snapped = !event.altKey && prefs.snapEnabled
                   ? snapGuideAt(world.x, "x")
                   : null;
@@ -2252,7 +2300,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 return (
                   <g key={`x-${tick.value}`}>
                     <line x1={x} y1={tick.major ? 8 : 16} x2={x} y2={RULER_THICKNESS} className={tick.major ? "tick major" : "tick"} />
-                    {tick.label ? <text x={x + 3} y={11} className="tick-label">{tick.label}</text> : null}
+                    {tick.label ? <text style={{ direction: "ltr", unicodeBidi: "isolate" }} x={x + 3} y={11} className="tick-label">{tick.label}</text> : null}
                   </g>
                 );
               })}
@@ -2265,7 +2313,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               height={size.h}
               aria-hidden="true"
               onPointerDown={(event) => {
-                const world = screenToWorld(localPoint(event), viewport);
+                const world = screenToWorld(localPoint(event, "ruler-v"), viewport);
                 const snapped = !event.altKey && prefs.snapEnabled
                   ? snapGuideAt(world.y, "y")
                   : null;
@@ -2303,7 +2351,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 return (
                   <g key={`y-${tick.value}`}>
                     <line x1={tick.major ? 8 : 16} y1={y} x2={RULER_THICKNESS} y2={y} className={tick.major ? "tick major" : "tick"} />
-                    {tick.label ? <text x={2} y={y - 3} className="tick-label">{tick.label}</text> : null}
+                    {tick.label ? <text style={{ direction: "ltr", unicodeBidi: "isolate" }} x={2} y={y - 3} className="tick-label">{tick.label}</text> : null}
                   </g>
                 );
               })}
