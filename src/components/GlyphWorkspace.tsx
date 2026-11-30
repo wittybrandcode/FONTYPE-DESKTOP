@@ -54,7 +54,13 @@ import {
   snapDistanceFU,
   snapGuidePosition,
 } from "../core/snapping";
-import { metricLayers, sideBearingLayers } from "../core/metricLayers";
+import {
+  metricLayers,
+  metricZones,
+  sideBearingLayers,
+  zoneReadout,
+  type MetricZone,
+} from "../core/metricLayers";
 import { formSequence, highlightSlotGlyphs, onionForms, previewSummary } from "../core/preview";
 import {
   findNode,
@@ -96,6 +102,7 @@ interface LayoutSnapshot {
   inspectorWidth: number;
   inspectorOpen: boolean;
   minimapVisible: boolean;
+  zonesVisible: boolean;
   anchorsVisible: boolean;
   guidesVisible: boolean;
   compareVisible: boolean;
@@ -160,6 +167,12 @@ const METRIC_ROWS: Array<{ key: string; label: string }> = [
   { key: "arabicBodyHeight", label: "ارتفاع جسم العربي" },
   { key: "markTopZone", label: "منطقة العلامات العليا" },
   { key: "markBottomZone", label: "منطقة العلامات السفلى" },
+];
+
+const METRIC_GROUPS: Array<{ key: string; label: string; rows: string[] }> = [
+  { key: "above", label: "فوق السطر والعلامات العليا", rows: ["ascender", "capHeight", "arabicBodyHeight", "markTopZone"] },
+  { key: "baseline", label: "خط الأساس", rows: ["baseline"] },
+  { key: "below", label: "تحت السطر والعلامات السفلى", rows: ["descender", "markBottomZone"] },
 ];
 
 const SNAP_GROUPS: Array<{ key: string; label: string }> = [
@@ -302,6 +315,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   });
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [minimapVisible, setMinimapVisible] = useState(() => readFlag("fontype:minimap", true));
+  const [zonesVisible, setZonesVisible] = useState(() => readFlag("fontype:zones", true));
   const [past, setPast] = useState<HistoryEntry[]>([]);
   const [future, setFuture] = useState<HistoryEntry[]>([]);
   const [anchorSuggestions, setAnchorSuggestions] = useState<AnchorSpec[]>([]);
@@ -378,6 +392,15 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       // Storage is optional; the in-memory toggle still works.
     }
   }, [minimapVisible]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem("fontype:zones", zonesVisible ? "1" : "0");
+    } catch {
+      // Storage is optional; the in-memory toggle still works.
+    }
+  }, [zonesVisible]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -908,6 +931,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const editorCommands: EditorCommand[] = [
     { id: "fit-drawing", label: "احتواء الرسم", description: "ملاءمة حدود الرسم داخل الكانفاس", group: "مساحة العمل", icon: "fit", shortcut: "Home", run: () => setViewport(fitViewport(upm, size.w, size.h, outlineRect)) },
     { id: "fit-em", label: "احتواء الـ Em", description: "عرض مربع الـ Em بالكامل", group: "مساحة العمل", icon: "square", shortcut: "0", run: () => setViewport(fitViewport(upm, size.w, size.h)) },
+    { id: "toggle-zones", label: "مناطق القياس", description: "إظهار أو إخفاء مناطق القياس على الكانفاس", group: "مساحة العمل", icon: "cube", shortcut: "Z", run: () => setZonesVisible((value) => !value) },
     { id: "toggle-metrics", label: "إظهار خطوط القياس", description: "تبديل خطوط القياس على الكانفاس", group: "مساحة العمل", icon: "ruler", run: () => { focusMetric("baseline"); focusInspector("slot"); } },
     { id: "toggle-compare", label: "مقارنة الأشكال", description: "إظهار أو إخفاء شريط الأشكال الأربعة", group: "مساحة العمل", icon: "stack", shortcut: "C", run: () => setCompareVisible((value) => !value) },
     { id: "fix-anchors", label: "إصلاح المراسي", description: "عرض مقترحات المراسي للخانة الحالية", group: "مساحة العمل", icon: "anchor", run: () => { focusInspector("anchor"); void loadAnchorSuggestions(); } },
@@ -1001,6 +1025,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         updatePrefs({ snapEnabled: !prefs.snapEnabled });
       } else if (key === "m") {
         setMinimapVisible((value) => !value);
+      } else if (key === "z") {
+        setZonesVisible((value) => !value);
       } else if (key === "i") {
         setInspectorOpen((value) => !value);
       } else if (key === "p") {
@@ -1489,7 +1515,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
   function saveLayout() {
     const snapshot: LayoutSnapshot = {
-      inspectorWidth, inspectorOpen, minimapVisible, anchorsVisible, guidesVisible,
+      inspectorWidth, inspectorOpen, minimapVisible, zonesVisible, anchorsVisible, guidesVisible,
       compareVisible, onionVisible, openSections,
     };
     try {
@@ -1511,6 +1537,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       if (typeof snapshot.inspectorWidth === "number") setInspectorWidth(snapshot.inspectorWidth);
       if (typeof snapshot.inspectorOpen === "boolean") setInspectorOpen(snapshot.inspectorOpen);
       if (typeof snapshot.minimapVisible === "boolean") setMinimapVisible(snapshot.minimapVisible);
+      if (typeof snapshot.zonesVisible === "boolean") setZonesVisible(snapshot.zonesVisible);
       if (typeof snapshot.anchorsVisible === "boolean") setAnchorsVisible(snapshot.anchorsVisible);
       if (typeof snapshot.guidesVisible === "boolean") setGuidesVisible(snapshot.guidesVisible);
       if (typeof snapshot.compareVisible === "boolean") setCompareVisible(snapshot.compareVisible);
@@ -1771,10 +1798,22 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
   const metricLines = metricLayers(metrics);
   const slotMetricLines = sideBearingLayers(selected);
+  const zones = zonesVisible ? metricZones(metrics, selected) : [];
 
   function artworkTransformFor(slot: GlyphSlot): string {
     const placement = slot.placement;
     return `translate(${viewport.x + placement.x * viewport.zoom} ${viewport.y - placement.y * viewport.zoom}) rotate(${-placement.rotation}) scale(${viewport.zoom * placement.scaleX} ${-viewport.zoom * placement.scaleY})`;
+  }
+
+  function zoneRect(zone: MetricZone): { x: number; y: number; width: number; height: number } {
+    if (zone.axis === "y") {
+      const top = worldToScreen({ x: 0, y: zone.to }, viewport).y;
+      const bottom = worldToScreen({ x: 0, y: zone.from }, viewport).y;
+      return { x: 0, y: top, width: size.w, height: bottom - top };
+    }
+    const left = worldToScreen({ x: zone.from, y: 0 }, viewport).x;
+    const right = worldToScreen({ x: zone.to, y: 0 }, viewport).x;
+    return { x: left, y: 0, width: right - left, height: size.h };
   }
 
   const MINI_W = 124;
@@ -1983,6 +2022,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
           <span className="ws-rail-section" aria-hidden="true">عرض</span>
           <IconButton icon="anchor" label="إظهار المراسي" shortcut="A" active={anchorsVisible} onClick={() => setAnchorsVisible((value) => !value)} />
           <IconButton icon="guide" label="إظهار الأدلة" shortcut="G" active={guidesVisible} onClick={() => setGuidesVisible((value) => !value)} />
+          <IconButton icon="cube" label="مناطق القياس" shortcut="Z" active={zonesVisible} onClick={() => setZonesVisible((value) => !value)} />
           <IconButton icon="ruler" label="المساطر" shortcut="R" active={prefs.rulersVisible} onClick={() => updatePrefs({ rulersVisible: !prefs.rulersVisible })} />
           <IconButton icon="grid" label="الشبكة" shortcut="D" active={prefs.gridVisible} onClick={() => updatePrefs({ gridVisible: !prefs.gridVisible })} />
           <IconButton icon="magnet" label="الالتقاط الذكي" shortcut="S" active={prefs.snapEnabled} onClick={() => updatePrefs({ snapEnabled: !prefs.snapEnabled })} />
@@ -2078,23 +2118,59 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             </div>
           ) : null}
 
-          <div className="ws-metric-legend" role="group" aria-label="خطوط القياس على الكانفاس">
-            {["baseline", "ascender", "descender", "arabicBodyHeight"].map((key) => {
-              const row = METRIC_ROWS.find((item) => item.key === key);
-              const value = metricValue(metrics, key);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  data-metric-focus={key}
-                  onClick={() => focusMetric(key)}
-                  title={`انتقل إلى ${row?.label ?? key} في المفتش`}
-                >
-                  <span>{row?.label ?? key}</span>
-                  <code dir="ltr">{value ?? "—"}</code>
-                </button>
-              );
-            })}
+          <div className="ws-metric-legend" role="group" aria-label="مناطق القياس وخطوطها على الكانفاس">
+            {METRIC_GROUPS.map((group) => (
+              <section key={group.key} className="metric-legend-group">
+                <h4>{group.label}</h4>
+                {group.rows.map((key) => {
+                  const row = METRIC_ROWS.find((item) => item.key === key);
+                  if (!row) return null;
+                  const value = metricValue(metrics, key);
+                  const hidden = metrics.metricVisibility[key] === false;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-metric-focus={key}
+                      disabled={value === null || hidden}
+                      onClick={() => { focusInspector("slot"); focusMetric(key); }}
+                      title={`انتقل إلى ${row.label} في المفتش`}
+                    >
+                      <span>{hidden ? `${row.label} (مخفي)` : row.label}</span>
+                      <code dir="ltr">{value ?? "—"}</code>
+                    </button>
+                  );
+                })}
+              </section>
+            ))}
+            <section className="metric-legend-group">
+              <h4>عرض الحرف المحدد</h4>
+              {selected ? (
+                [
+                  ["advanceWidth", "التقدّم"],
+                  ["leftSideBearing", "الحافة اليسرى"],
+                  ["rightSideBearing", "الحافة اليمنى"],
+                ].map(([key, label]) => (
+                  <div key={key} className="metric-legend-readout">
+                    <span>{label}</span>
+                    <code dir="ltr">{selected.metrics[key as keyof typeof selected.metrics]}</code>
+                  </div>
+                ))
+              ) : (
+                <p className="metric-legend-empty">لا توجد خانة محددة</p>
+              )}
+            </section>
+            <section className="metric-legend-group">
+              <h4>مناطق الكانفاس</h4>
+              {zones.length === 0 ? (
+                <p className="metric-legend-empty">المناطق مخفية</p>
+              ) : zones.map((zone) => (
+                <div key={zone.key} className="metric-legend-readout" data-metric-zone-readout={zone.key}>
+                  <span>{zone.label}</span>
+                  <code dir="ltr">{zoneReadout(zone)}</code>
+                </div>
+              ))}
+            </section>
           </div>
 
           <div className="canvas-transform-bar" role="group" aria-label="أدوات تحويل التحديد">
@@ -2283,6 +2359,26 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               width={upm * viewport.zoom}
               height={upm * viewport.zoom}
             />
+
+            {zones.length > 0 ? (
+              <g className="ws-metric-zones" aria-hidden="true">
+                {zones.map((zone) => (
+                  <g key={zone.key} data-metric-zone={zone.key}>
+                    <rect className={`metric-zone ${zone.tone} ${zone.locked ? "locked" : ""}`} {...zoneRect(zone)} />
+                    {zone.axis === "y" && (zone.to - zone.from) * viewport.zoom >= 18 ? (
+                      <text
+                        className={`metric-zone-label ${zone.tone}`}
+                        x={size.w - 50}
+                        y={worldToScreen({ x: 0, y: zone.to }, viewport).y + 11}
+                        textAnchor="end"
+                      >
+                        {zone.label}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
+              </g>
+            ) : null}
 
             {prefs.gridVisible ? (
               <g className="ws-grid">
@@ -2886,52 +2982,61 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             onToggle={() => toggleSection("metrics")}
             badge={METRIC_ROWS.length}
           >
-          <ul className="metric-list">
-            {METRIC_ROWS.map((row) => {
-              const value = metricValue(metrics, row.key);
-              return (
-                <li key={row.key}>
-                  <span>{row.label}</span>
-                  <input
-                    data-metric-input={row.key}
-                    type="number"
-                    value={value ?? ""}
-                    placeholder="—"
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      const value = raw === "" ? null : Number(raw);
-                      patchProject((current) => ({ ...current, metrics: setMetricValue(current.metrics, row.key, value) }));
-                      commitEdit(() => api.setMetrics(project.path, setMetricValue(metrics, row.key, value)), [], `قياس: ${row.label}`);
-                    }}
-                  />
-                  <IconButton
-                    icon={metrics.metricLocks[row.key] ? "lock" : "unlock"}
-                    label={metrics.metricLocks[row.key] ? "فتح القفل" : "قفل"}
-                    onClick={() => {
-                      const locked = !metrics.metricLocks[row.key];
-                      patchProject((current) => ({
-                        ...current,
-                        metrics: { ...current.metrics, metricLocks: { ...current.metrics.metricLocks, [row.key]: locked } },
-                      }));
-                      commitEdit(() => api.setMetrics(project.path, { ...metrics, metricLocks: { ...metrics.metricLocks, [row.key]: locked } }), [], `${locked ? "قفل" : "فتح"} ${row.label}`);
-                    }}
-                  />
-                  <IconButton
-                    icon={metrics.metricVisibility[row.key] !== false ? "eye" : "eyeOff"}
-                    label={metrics.metricVisibility[row.key] !== false ? "إخفاء" : "إظهار"}
-                    onClick={() => {
-                      const visible = metrics.metricVisibility[row.key] === false;
-                      patchProject((current) => ({
-                        ...current,
-                        metrics: { ...current.metrics, metricVisibility: { ...current.metrics.metricVisibility, [row.key]: visible } },
-                      }));
-                      commitEdit(() => api.setMetrics(project.path, { ...metrics, metricVisibility: { ...metrics.metricVisibility, [row.key]: visible } }), [], `${visible ? "إظهار" : "إخفاء"} ${row.label}`);
-                    }}
-                  />
-                </li>
-              );
-            })}
-          </ul>
+          <div className="metric-groups">
+            {METRIC_GROUPS.map((group) => (
+              <section key={group.key} className="metric-group">
+                <h4>{group.label}</h4>
+                <ul className="metric-list">
+                  {group.rows.map((key) => {
+                    const row = METRIC_ROWS.find((item) => item.key === key);
+                    if (!row) return null;
+                    const value = metricValue(metrics, row.key);
+                    return (
+                      <li key={row.key}>
+                        <span>{row.label}</span>
+                        <input
+                          data-metric-input={row.key}
+                          type="number"
+                          value={value ?? ""}
+                          placeholder="—"
+                          onChange={(event) => {
+                            const raw = event.target.value;
+                            const value = raw === "" ? null : Number(raw);
+                            patchProject((current) => ({ ...current, metrics: setMetricValue(current.metrics, row.key, value) }));
+                            commitEdit(() => api.setMetrics(project.path, setMetricValue(metrics, row.key, value)), [], `قياس: ${row.label}`);
+                          }}
+                        />
+                        <IconButton
+                          icon={metrics.metricLocks[row.key] ? "lock" : "unlock"}
+                          label={metrics.metricLocks[row.key] ? "فتح القفل" : "قفل"}
+                          onClick={() => {
+                            const locked = !metrics.metricLocks[row.key];
+                            patchProject((current) => ({
+                              ...current,
+                              metrics: { ...current.metrics, metricLocks: { ...current.metrics.metricLocks, [row.key]: locked } },
+                            }));
+                            commitEdit(() => api.setMetrics(project.path, { ...metrics, metricLocks: { ...metrics.metricLocks, [row.key]: locked } }), [], `${locked ? "قفل" : "فتح"} ${row.label}`);
+                          }}
+                        />
+                        <IconButton
+                          icon={metrics.metricVisibility[row.key] !== false ? "eye" : "eyeOff"}
+                          label={metrics.metricVisibility[row.key] !== false ? "إخفاء" : "إظهار"}
+                          onClick={() => {
+                            const visible = metrics.metricVisibility[row.key] === false;
+                            patchProject((current) => ({
+                              ...current,
+                              metrics: { ...current.metrics, metricVisibility: { ...current.metrics.metricVisibility, [row.key]: visible } },
+                            }));
+                            commitEdit(() => api.setMetrics(project.path, { ...metrics, metricVisibility: { ...metrics.metricVisibility, [row.key]: visible } }), [], `${visible ? "إظهار" : "إخفاء"} ${row.label}`);
+                          }}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
           </InspectorSection>
 
           <InspectorSection

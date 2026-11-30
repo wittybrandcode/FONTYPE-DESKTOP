@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { metricLayers, metricReadout, sideBearingLayers } from "./metricLayers";
+import { metricLayers, metricReadout, metricZones, sideBearingLayers, zoneReadout } from "./metricLayers";
 import type { GlyphSlot, GlobalMetrics } from "./types";
 
 const metrics: GlobalMetrics = {
@@ -32,5 +32,39 @@ describe("M4 metric layers", () => {
 
   it("formats compact readouts with dashes for missing metrics", () => {
     expect(metricReadout(metrics, ["baseline", "capHeight"])).toBe("baseline: 0 · capHeight: —");
+  });
+
+  it("derives vertical metric zones from metric relationships", () => {
+    const zones = metricZones(metrics, null);
+    expect(zones.map((zone) => zone.key)).toEqual([
+      "zone-ascender",
+      "zone-arabic-body",
+      "zone-upper-marks",
+      "zone-descender",
+    ]);
+    expect(zones.find((zone) => zone.key === "zone-upper-marks")).toMatchObject({
+      from: 500, to: 850, tone: "marks",
+    });
+    expect(zoneReadout(zones[0])).toBe("0…800");
+  });
+
+  it("skips hidden, locked-boundary and invalid zones without new fields", () => {
+    const zones = metricZones(
+      { ...metrics, metricVisibility: { ...metrics.metricVisibility, ascender: false }, capHeight: 400 },
+      null,
+    );
+    expect(zones.map((zone) => zone.key)).not.toContain("zone-ascender");
+    expect(zones.map((zone) => zone.key)).not.toContain("zone-lower-marks");
+    expect(zones.find((zone) => zone.key === "zone-descender")?.locked).toBe(true);
+  });
+
+  it("derives advance and side-bearing zones from the selected slot", () => {
+    const slot = {
+      metrics: { advanceWidth: 600, leftSideBearing: 40, rightSideBearing: 60 },
+    } as GlyphSlot;
+    const zones = metricZones(metrics, slot);
+    expect(zones.filter((zone) => zone.axis === "x").map((zone) => [zone.from, zone.to])).toEqual([
+      [0, 600], [0, 40], [540, 600],
+    ]);
   });
 });

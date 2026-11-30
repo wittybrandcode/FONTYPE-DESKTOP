@@ -849,13 +849,47 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .advance-label { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); pointer-events: none; }
 .advance-label.boundary { fill: var(--text-2); }
 
+/* Professional metric zones: derived areas, never interactive overlays. */
+.ws-metric-zones { pointer-events: none; }
+.metric-zone { stroke: transparent; }
+.metric-zone.ascender { fill: rgba(126, 148, 172, .13); }
+.metric-zone.body { fill: rgba(112, 158, 138, .15); }
+.metric-zone.cap { fill: rgba(150, 136, 172, .12); }
+.metric-zone.marks { fill: rgba(182, 146, 98, .13); }
+.metric-zone.descender { fill: rgba(166, 126, 136, .13); }
+.metric-zone.advance { fill: rgba(120, 140, 160, .09); }
+.metric-zone.bearing { fill: rgba(150, 130, 162, .10); }
+.metric-zone.locked { opacity: .45; }
+.metric-zone-label { fill: var(--text-subtle); font-size: 9px; font-family: var(--font-ui); }
+@media (forced-colors: active) {
+  .metric-zone { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 3; }
+}
+
 .ws-metric-legend {
   /* Below the floating canvas toolbar (top 26px + 30px) so the first legend
      button keeps a full 24px target at every responsive width. */
   position: absolute; z-index: 12; top: 64px; inset-inline-end: calc(var(--inspector-w) + 10px);
-  display: flex; flex-direction: column; gap: 4px;
+  display: flex; flex-direction: column; gap: 2px;
+  max-height: calc(100% - 190px); overflow: auto;
   border: 1px solid var(--line); background: var(--surface-2);
 }
+.metric-legend-group + .metric-legend-group { border-top: 1px solid var(--line); }
+.metric-legend-group h4 {
+  margin: 0; padding: 2px 5px;
+  background: var(--bg-app-2); color: var(--muted);
+  font-size: 8px; font-weight: 600; letter-spacing: .02em;
+}
+.metric-legend-group button:last-child { border-bottom: 0; }
+.metric-legend-readout {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 20px; padding: 2px 5px;
+  color: var(--text-2); font-size: var(--fs-2xs);
+}
+.metric-legend-readout code {
+  font-family: var(--font-mono); font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums; color: var(--text-subtle);
+}
+.metric-legend-empty { margin: 0; padding: 2px 5px; color: var(--text-subtle); font-size: var(--fs-2xs); }
 .ws-metric-legend button {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 24px; padding: 2px 5px; border: 0; border-bottom: 1px solid var(--line);
@@ -973,6 +1007,8 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .property-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 6px; }
 .property-grid label { margin: 0; font-size: var(--fs-2xs); }
 .property-grid input { margin: 2px 0 0; padding: 3px 5px; font-size: var(--fs-xs); min-height: 24px; font-variant-numeric: tabular-nums; }
+.metric-groups { display: grid; gap: 7px; }
+.metric-group h4 { margin: 0 0 2px; color: var(--muted); font-size: 9px; font-weight: 600; }
 .guide-list, .metric-list, .snap-options, .anchor-list, .anchor-suggestions { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .anchor-list li, .anchor-suggestions li {
   display: grid; gap: 4px; background: var(--bg-app-2); border: 1px solid var(--line);

@@ -166,6 +166,20 @@ describe("redesigned glyph workspace", () => {
     expect(html).toContain("الشكل الشبحي (onion skin)");
   });
 
+  it("derives metric zones and groups professional readouts on the canvas", () => {
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
+    );
+    expect(html).toContain('data-metric-zone="zone-ascender"');
+    expect(html).toContain('data-metric-zone="zone-arabic-body"');
+    expect(html).toContain('data-metric-zone="zone-upper-marks"');
+    expect(html).toContain('data-metric-zone="zone-descender"');
+    expect(html).toContain('data-metric-zone="zone-advance"');
+    expect(html).toContain("مناطق القياس وخطوطها على الكانفاس");
+    expect(html).toContain("فوق السطر والعلامات العليا");
+    expect(html).toContain('data-metric-zone-readout="zone-lower-marks"');
+  });
+
   it("keeps the slot fold order while exposing contextual inspector tabs", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
