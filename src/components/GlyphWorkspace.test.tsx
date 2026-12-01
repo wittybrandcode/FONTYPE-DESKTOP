@@ -193,6 +193,38 @@ describe("redesigned glyph workspace", () => {
     expect(html).toContain('data-metric-zone-readout="zone-lower-marks"');
   });
 
+  it("keeps the metric legend collapsed so the canvas stays quiet", () => {
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
+    );
+    expect(html).toContain("metric-legend-toggle");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/id="ws-metric-legend-body"[^>]*hidden/);
+  });
+
+  it("paints no zone captions or dotted fill over the drawing surface", () => {
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
+    );
+    expect(html).not.toContain("metric-zone-label");
+    expect(html).not.toContain("canvas-dots");
+  });
+
+  it("drops metric lines that collapse onto an existing boundary", () => {
+    const handle = importedFixture();
+    handle.project.metrics.capHeight = 800;
+    handle.project.glyphSlots[0].metrics = { advanceWidth: 400, leftSideBearing: 0, rightSideBearing: 0 };
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={handle} onProject={() => {}} onNotice={() => {}} />,
+    );
+    expect(html).toContain('data-metric-line="ascender"');
+    expect(html).toContain('data-metric-line="advance:start"');
+    expect(html).toContain('data-metric-line="advance:end"');
+    expect(html).not.toContain('data-metric-line="capHeight"');
+    expect(html).not.toContain('data-metric-line="lsb"');
+    expect(html).not.toContain('data-metric-line="rsb"');
+  });
+
   it("keeps the slot fold order while exposing contextual inspector tabs", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,

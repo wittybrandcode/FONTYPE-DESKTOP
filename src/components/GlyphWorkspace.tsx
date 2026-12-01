@@ -319,6 +319,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const [snap, setSnap] = useState<SnapResult | null>(null);
   const [bypassed, setBypassed] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [dragKind, setDragKind] = useState<string | null>(null);
   const dragPreviewStateRef = useRef<DragPreview | null>(null);
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [selectionIds, setSelectionIds] = useState<string[]>(() => {
@@ -328,6 +329,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [minimapVisible, setMinimapVisible] = useState(() => readFlag("fontype:minimap", true));
   const [zonesVisible, setZonesVisible] = useState(() => readFlag("fontype:zones", true));
+  const [legendOpen, setLegendOpen] = useState(() => readFlag("fontype:metricLegend", false));
   const [past, setPast] = useState<HistoryEntry[]>([]);
   const [future, setFuture] = useState<HistoryEntry[]>([]);
   const [anchorSuggestions, setAnchorSuggestions] = useState<AnchorSpec[]>([]);
@@ -424,6 +426,15 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       // Storage is optional; the in-memory toggle still works.
     }
   }, [zonesVisible]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem("fontype:metricLegend", legendOpen ? "1" : "0");
+    } catch {
+      // Storage is optional; the in-memory toggle still works.
+    }
+  }, [legendOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1188,6 +1199,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     }
     setBypassed(event.altKey);
     setDragging(true);
+    setDragKind(state.kind);
   }
 
   function beginNodeDrag(id: string, point: Point, event: ReactPointerEvent) {
@@ -1524,6 +1536,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     renderDragSnap(null);
     setSnap(null);
     setDragging(false);
+    setDragKind(null);
   }
 
   function addGuide(orientation: "vertical" | "horizontal", position: number) {
@@ -1893,11 +1906,79 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   }
 
   const minor = ruler.scale.minor;
-  const showMinor = minor * viewport.zoom >= 6;
+  // Minor grid lines only earn their place once they are far enough apart to read.
+  const showMinor = minor * viewport.zoom >= 10;
 
   const metricLines = metricLayers(metrics);
   const slotMetricLines = sideBearingLayers(selected);
   const zones = zonesVisible ? metricZones(metrics, selected) : [];
+
+  const essentialMetrics = new Set(["baseline", "ascender", "descender", "arabicBodyHeight"]);
+
+  /** Drop lines that land on the same screen pixel so strokes never double up. */
+  const visibleMetricLines = (() => {
+    const rows = metricLines
+      .map((line) => ({ line, y: worldToScreen({ x: 0, y: line.value }, viewport).y }))
+      .sort((a, b) => Number(essentialMetrics.has(b.line.key)) - Number(essentialMetrics.has(a.line.key)));
+    const kept: Array<{ line: (typeof metricLines)[number]; y: number }> = [];
+    for (const row of rows) {
+      if (kept.some((other) => Math.abs(other.y - row.y) < 0.75)) continue;
+      kept.push(row);
+    }
+    return kept.map((row) => row.line);
+  })();
+
+  const visibleSlotMetricLines = (() => {
+    const boundaryX = slotMetricLines
+      .filter((line) => line.key.startsWith("advance:"))
+      .map((line) => worldToScreen({ x: line.value, y: 0 }, viewport).x);
+    return slotMetricLines.filter((line) => {
+      if (line.key.startsWith("advance:")) return true;
+      const x = worldToScreen({ x: line.value, y: 0 }, viewport).x;
+      return boundaryX.every((edge) => Math.abs(edge - x) >= 0.75);
+    });
+  })();
+
+  /**
+   * One label per readable row. Essential metrics win, then anything whose
+   * screen distance is too small to separate is dropped instead of stacking.
+   */
+  const metricTagKeys = (() => {
+    const rows = visibleMetricLines
+      .map((line) => ({ key: line.key, y: worldToScreen({ x: 0, y: line.value }, viewport).y }))
+      .filter((row) => row.y >= 10 && row.y <= size.h - 6)
+      .sort((a, b) => {
+        const rank = Number(essentialMetrics.has(b.key)) - Number(essentialMetrics.has(a.key));
+        return rank !== 0 ? rank : a.y - b.y;
+      });
+    const kept: number[] = [];
+    const keys = new Set<string>();
+    for (const row of rows) {
+      if (kept.some((y) => Math.abs(y - row.y) < 16)) continue;
+      kept.push(row.y);
+      keys.add(row.key);
+    }
+    return keys;
+  })();
+
+  const advanceTagKeys = (() => {
+    const rows = visibleSlotMetricLines
+      .map((line) => ({
+        key: line.key,
+        x: worldToScreen({ x: line.value, y: 0 }, viewport).x,
+        boundary: line.key.startsWith("advance:"),
+      }))
+      .filter((row) => row.x >= 2 && row.x <= size.w - 2)
+      .sort((a, b) => Number(b.boundary) - Number(a.boundary) || a.x - b.x);
+    const kept: number[] = [];
+    const keys = new Set<string>();
+    for (const row of rows) {
+      if (kept.some((x) => Math.abs(x - row.x) < 58)) continue;
+      kept.push(row.x);
+      keys.add(row.key);
+    }
+    return keys;
+  })();
 
   function placementTransform(placement: Placement, vp: Viewport = viewport): string {
     return `translate(${vp.x + placement.x * vp.zoom} ${vp.y - placement.y * vp.zoom}) rotate(${-placement.rotation}) scale(${vp.zoom * placement.scaleX} ${-vp.zoom * placement.scaleY})`;
@@ -2324,7 +2405,18 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             </div>
           ) : null}
 
-          <div className="ws-metric-legend" role="group" aria-label="مناطق القياس وخطوطها على الكانفاس">
+          <div className={`ws-metric-legend ${legendOpen ? "is-open" : ""}`} role="group" aria-label="مناطق القياس وخطوطها على الكانفاس">
+            <button
+              type="button"
+              className="metric-legend-toggle"
+              aria-expanded={legendOpen}
+              aria-controls="ws-metric-legend-body"
+              onClick={() => setLegendOpen((value) => !value)}
+            >
+              <span>القياسات</span>
+              <Icon name="chevronDown" size={11} />
+            </button>
+            <div id="ws-metric-legend-body" className="metric-legend-body" hidden={!legendOpen}>
             {METRIC_GROUPS.map((group) => (
               <section key={group.key} className="metric-legend-group">
                 <h4>{group.label}</h4>
@@ -2377,6 +2469,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 </div>
               ))}
             </section>
+            </div>
           </div>
 
           <div className="canvas-transform-bar" role="group" aria-label="أدوات تحويل التحديد">
@@ -2592,7 +2685,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
           <svg
             ref={canvasRef}
-            className={`ws-canvas ${panMode ? "pan-mode" : ""}`}
+            className={`ws-canvas ${panMode ? "pan-mode" : ""} ${dragging ? "is-dragging" : ""} ${dragKind ? `drag-${dragKind}` : ""}`}
             width={size.w}
             height={size.h}
             viewBox={`0 0 ${size.w} ${size.h}`}
@@ -2627,11 +2720,6 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 ? `${selected.characterName}، ${FORM_LABELS[selected.form] ?? selected.form}، العرض التقدّمي ${selected.metrics.advanceWidth} وحدة، ${selected.anchors.length} مرساة.`
                 : "لا توجد خانة محددة."}
             </desc>
-            <defs>
-              <pattern id="canvas-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-                <circle cx="1" cy="1" r="0.8" className="canvas-dot" />
-              </pattern>
-            </defs>
             <rect className="ws-background" x={0} y={0} width={size.w} height={size.h} />
             <rect
               className="em-frame"
@@ -2646,16 +2734,6 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 {zones.map((zone) => (
                   <g key={zone.key} data-metric-zone={zone.key}>
                     <rect className={`metric-zone ${zone.tone} ${zone.locked ? "locked" : ""}`} {...zoneRect(zone)} />
-                    {zone.axis === "y" && (zone.to - zone.from) * viewport.zoom >= 18 ? (
-                      <text
-                        className={`metric-zone-label ${zone.tone}`}
-                        x={size.w - 50}
-                        y={worldToScreen({ x: 0, y: zone.to }, viewport).y + 11}
-                        textAnchor="end"
-                      >
-                        {zone.label}
-                      </text>
-                    ) : null}
                   </g>
                 ))}
               </g>
@@ -2686,7 +2764,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               </g>
             ) : null}
 
-            {metricLines.map((line) => {
+            {visibleMetricLines.map((line) => {
               const y = worldToScreen({ x: 0, y: line.value as number }, viewport).y;
               return (
                 <g key={line.key}>
@@ -2710,7 +2788,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                       beginDrag({ kind: "metric", key: line.key }, event);
                     }}
                   />
-                  {(() => {
+                  {metricTagKeys.has(line.key) ? (() => {
                     const label = `${line.label} ${line.value}`;
                     const tagW = Math.max(64, label.length * 6.2 + 10);
                     const tagX = size.w - 8 - tagW;
@@ -2720,12 +2798,12 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                         <text x={size.w - 13} y={y - 5} className="metric-tag" textAnchor="end">{label}</text>
                       </g>
                     );
-                  })()}
+                  })() : null}
                 </g>
               );
             })}
 
-            {slotMetricLines.map((line) => {
+            {visibleSlotMetricLines.map((line) => {
               const x = worldToScreen({ x: line.value, y: 0 }, viewport).x;
               const special = line.key.startsWith("advance:");
               return (
@@ -2736,7 +2814,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     className={`advance-line ${special ? "advance-boundary" : "side-bearing"}`}
                     aria-hidden="true"
                   />
-                  {(() => {
+                  {advanceTagKeys.has(line.key) ? (() => {
                     const label = `${line.label} ${round(line.value)}`;
                     const tagW = Math.max(56, label.length * 5.8 + 10);
                     return (
@@ -2745,7 +2823,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                         <text x={x + 9} y={size.h - 47} className={`advance-tag ${special ? "boundary" : ""}`}>{label}</text>
                       </g>
                     );
-                  })()}
+                  })() : null}
                 </g>
               );
             })}
@@ -2755,7 +2833,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               if (guide.orientation === "vertical") {
                 const x = worldToScreen({ x: guide.positionFU, y: 0 }, viewport).x;
                 return (
-                  <g key={guide.guideId}>
+                  <g key={guide.guideId} className={`ws-guide ${selectedGuideId === guide.guideId ? "is-selected" : ""}`}>
                     <line
                       data-guide-id={guide.guideId}
                       x1={x} y1={0} x2={x} y2={size.h}
@@ -2778,7 +2856,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               }
               const y = worldToScreen({ x: 0, y: guide.positionFU }, viewport).y;
               return (
-                <g key={guide.guideId}>
+                <g key={guide.guideId} className={`ws-guide ${selectedGuideId === guide.guideId ? "is-selected" : ""}`}>
                   <line
                     data-guide-id={guide.guideId}
                     x1={0} y1={y} x2={size.w} y2={y}

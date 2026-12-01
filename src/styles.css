@@ -843,41 +843,35 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ws-canvas.pan-mode { cursor: grab; }
 .ws-canvas.pan-mode:active { cursor: grabbing; }
 .ws-background { fill: var(--canvas-bg); }
-.canvas-dot { fill: #292929; }
 .em-frame { fill: none; stroke: var(--text-subtle); stroke-width: 1; stroke-dasharray: 4 4; opacity: .5; pointer-events: none; }
 .ws-grid line { pointer-events: none; }
-.grid-major { stroke: #2a2a2a; stroke-width: 1; }
-.grid-minor { stroke: #202020; stroke-width: 1; }
+.grid-major { stroke: #262626; stroke-width: 1; }
+.grid-minor { stroke: #1d1d1d; stroke-width: 1; }
 .grid-hidden { stroke: transparent; }
 
-/* M4 — metric layers stay neutral; only hover/selection uses the accent. */
-.metric-line { stroke: color-mix(in srgb, var(--text-subtle) 65%, transparent); stroke-width: 1; stroke-dasharray: 4 4; cursor: ns-resize; }
-.metric-line.baseline { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.8; }
-.metric-line.ascender, .metric-line.descender { stroke: color-mix(in srgb, var(--warning) 55%, var(--text-subtle)); }
-.metric-line.capHeight, .metric-line.arabicBodyHeight { stroke: color-mix(in srgb, var(--info) 55%, var(--text-subtle)); }
-.metric-line.markTopZone, .metric-line.markBottomZone { stroke: color-mix(in srgb, var(--danger) 40%, var(--text-subtle)); stroke-dasharray: 2 3; }
-.metric-line:hover, .metric-line:focus-visible { stroke: var(--accent); stroke-width: 1.8; outline: none; }
+/* M4 — one neutral metric language; only baseline, hover and selection use the accent. */
+.metric-line { stroke: color-mix(in srgb, var(--text-subtle) 45%, transparent); stroke-width: 1; stroke-dasharray: 4 4; cursor: ns-resize; }
+.metric-line.baseline { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.6; }
+.metric-line.ascender, .metric-line.descender { stroke: color-mix(in srgb, var(--text-subtle) 60%, transparent); }
+.metric-line.capHeight, .metric-line.arabicBodyHeight { stroke: color-mix(in srgb, var(--text-subtle) 50%, transparent); }
+.metric-line.markTopZone, .metric-line.markBottomZone { stroke: color-mix(in srgb, var(--text-subtle) 38%, transparent); stroke-dasharray: 2 3; }
+.metric-line:hover, .metric-line:focus-visible { stroke: var(--accent); stroke-width: 1.6; outline: none; }
 .metric-line.locked { cursor: default; opacity: .55; stroke-dasharray: 2 3; }
-.metric-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; }
+.metric-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .metric-tag { fill: var(--text-2); font-size: 8.5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
 .advance-line { stroke: color-mix(in srgb, var(--border-strong) 70%, transparent); stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
 .advance-line.advance-boundary { stroke: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); stroke-dasharray: none; stroke-width: 1.2; }
-.advance-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; }
+.advance-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .advance-tag { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
 .advance-tag.boundary { fill: var(--text-2); }
 
-/* Professional metric zones: derived areas, never interactive overlays. */
+/* Professional metric zones: quiet neutral areas; their names live in the legend. */
 .ws-metric-zones { pointer-events: none; }
-.metric-zone { stroke: transparent; shape-rendering: crispEdges; }
-.metric-zone.ascender { fill: color-mix(in srgb, var(--warning) 7%, transparent); }
-.metric-zone.body { fill: color-mix(in srgb, var(--info) 7%, transparent); }
-.metric-zone.cap { fill: color-mix(in srgb, var(--violet) 7%, transparent); }
-.metric-zone.marks { fill: color-mix(in srgb, var(--danger) 6%, transparent); }
-.metric-zone.descender { fill: color-mix(in srgb, var(--warning) 6%, transparent); }
-.metric-zone.advance { fill: color-mix(in srgb, var(--text-subtle) 4%, transparent); }
-.metric-zone.bearing { fill: color-mix(in srgb, var(--accent) 5%, transparent); }
+.metric-zone { fill: color-mix(in srgb, var(--text-subtle) 4%, transparent); stroke: transparent; shape-rendering: crispEdges; }
+.metric-zone.marks { fill: color-mix(in srgb, var(--text-subtle) 6%, transparent); }
+.metric-zone.advance { fill: transparent; }
+.metric-zone.bearing { fill: color-mix(in srgb, var(--accent) 4%, transparent); }
 .metric-zone.locked { opacity: .45; }
-.metric-zone-label { fill: color-mix(in srgb, var(--text-subtle) 85%, transparent); font-size: 9px; font-family: var(--font-ui); }
 @media (forced-colors: active) {
   .metric-zone { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 3; }
 }
@@ -915,15 +909,45 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ws-metric-legend button:last-child { border-bottom: 0; }
 .ws-metric-legend button:hover, .ws-metric-legend button:focus-visible { color: var(--text); background: var(--surface-hover); }
 .ws-metric-legend code { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
-.workspace-guide { stroke: var(--muted); stroke-width: 1.2; cursor: move; }
-.workspace-guide:hover, .workspace-guide.is-selected { stroke: var(--accent); stroke-width: 1.6; }
-.workspace-guide:focus-visible { stroke: var(--accent); stroke-width: 2; outline: none; }
-.workspace-guide.locked { stroke: var(--muted); cursor: default; stroke-dasharray: 3 3; opacity: .6; }
+/* The legend starts collapsed so the canvas keeps one quiet readout strip. */
+.metric-legend-toggle {
+  min-height: 24px; border-bottom: 1px solid var(--line);
+  color: var(--text-2); font-size: var(--fs-2xs); font-weight: 600;
+}
+.metric-legend-toggle svg { transition: transform .12s ease; }
+.ws-metric-legend.is-open .metric-legend-toggle svg { transform: rotate(180deg); }
+.ws-metric-legend:not(.is-open) { max-height: none; overflow: visible; }
+.metric-legend-body { display: flex; flex-direction: column; gap: 2px; min-width: 176px; }
+.metric-legend-body[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .metric-legend-toggle svg { transition: none; }
+}
+/* Guides are helpers, not artwork: dashed, quiet, and only loud when chosen. */
+.workspace-guide { stroke: color-mix(in srgb, var(--text-subtle) 70%, transparent); stroke-width: 1; stroke-dasharray: 5 5; cursor: move; }
+.workspace-guide:hover, .workspace-guide.is-selected { stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: none; }
+.workspace-guide:focus-visible { stroke: var(--accent); stroke-width: 1.8; stroke-dasharray: none; outline: none; }
+.workspace-guide.locked { stroke: var(--text-subtle); cursor: default; stroke-dasharray: 3 3; opacity: .55; }
 .workspace-guide.locked.is-selected { stroke: var(--accent); }
-.guide-label { fill: var(--warning); font-size: 8.5px; pointer-events: none; }
+.guide-label { fill: var(--text-subtle); font-size: 8.5px; pointer-events: none; }
+.ws-guide.is-selected .guide-label { fill: var(--accent); }
+
+/* While artwork moves, reference layers recede so the glyph and its snap cues
+   are the only loud things on the canvas. Applied once per drag, not per frame. */
+.ws-canvas.drag-move .ws-grid,
+.ws-canvas.drag-marquee .ws-grid { opacity: .25; }
+.ws-canvas.drag-move .ws-metric-zones { opacity: .4; }
+.ws-canvas.drag-move .metric-line,
+.ws-canvas.drag-move .advance-line { opacity: .55; }
+.ws-canvas.drag-move .metric-tag-bg,
+.ws-canvas.drag-move .metric-tag,
+.ws-canvas.drag-move .advance-tag-bg,
+.ws-canvas.drag-move .advance-tag { opacity: .2; }
+.ws-canvas.drag-move .workspace-guide,
+.ws-canvas.drag-move .guide-label { opacity: .35; }
+.ws-canvas.drag-move .anchor-connection { opacity: .25; }
 .workspace-artwork { fill: var(--text-2); stroke: var(--accent); stroke-width: 1; cursor: move; }
 .canvas-empty { fill: var(--text-subtle); font-size: 12px; }
-.anchor-connection { stroke: #8c7898; stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .8; pointer-events: none; }
+.anchor-connection { stroke: color-mix(in srgb, var(--text-subtle) 60%, transparent); stroke-width: 1; stroke-dasharray: 2 4; opacity: .55; pointer-events: none; }
 .anchor-marker { cursor: grab; }
 .anchor-marker.locked { cursor: default; }
 .anchor-marker circle { fill: var(--surface); stroke: var(--anchor-color, var(--muted)); stroke-width: 1.6; }
