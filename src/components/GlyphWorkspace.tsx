@@ -718,7 +718,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   );
   const smartCues = useMemo(
     () =>
-      dragging && prefs.snapEnabled && !bypassed && !panMode
+      !dragging && prefs.snapEnabled && !bypassed && !panMode
         ? smartGuides(
             smartCueItems,
             (item) => transformRect(item.bounds, item.placement),
