@@ -25,13 +25,14 @@ describe("adaptive rulers", () => {
     expect(rulerScaleFor(4).major).toBe(20);
   });
 
-  it("emits only major labels with no duplicates", () => {
+  it("emits only major labels with no duplicates and marks origin", () => {
     const scale = rulerScaleFor(1);
     const ticks = rulerTicksFor(-250, 750, scale);
     const labels = ticks.filter((tick) => tick.label);
     expect(labels.length).toBeGreaterThan(5);
     expect(new Set(labels.map((tick) => tick.label)).size).toBe(labels.length);
     expect(labels.every((tick) => tick.major)).toBe(true);
+    expect(ticks.find((tick) => tick.origin)?.label).toBe("0");
   });
 
   it("formats labels without floating point noise", () => {
@@ -67,6 +68,6 @@ describe("adaptive rulers", () => {
   it("aligns ruler strokes to half pixels and matches CSS thickness", () => {
     expect(crispPixel(100.2)).toBe(100.5);
     expect(crispPixel(100.7)).toBe(101.5);
-    expect(RULER_THICKNESS).toBe(20);
+    expect(RULER_THICKNESS).toBe(24);
   });
 });

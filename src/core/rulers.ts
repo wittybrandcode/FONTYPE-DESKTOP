@@ -6,7 +6,7 @@ import type { Rect, Viewport } from "./workspace";
 export const RULER_STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
 
 /** CSS thickness of both rulers; SVG attributes must match it or ticks drift. */
-export const RULER_THICKNESS = 20;
+export const RULER_THICKNESS = 24;
 /** Minimum on-screen distance between two labelled ticks. */
 export const RULER_LABEL_TARGET_PX = 64;
 
@@ -22,6 +22,7 @@ export interface RulerScale {
 export interface RulerTick {
   value: number;
   major: boolean;
+  origin: boolean;
   label: string;
 }
 
@@ -67,7 +68,8 @@ export function rulerTicksFor(min: number, max: number, scale: RulerScale): Rule
   for (let index = first; index <= last; index += 1) {
     const value = index * scale.minor;
     const major = Math.abs(value / scale.major - Math.round(value / scale.major)) < 1e-6;
-    ticks.push({ value, major, label: major ? formatRulerLabel(value) : "" });
+    const origin = Math.abs(value) < 1e-6;
+    ticks.push({ value, major, origin, label: major ? formatRulerLabel(value) : "" });
   }
   return ticks;
 }

@@ -166,14 +166,17 @@ describe("redesigned glyph workspace", () => {
     expect(html).toContain("الشكل الشبحي (onion skin)");
   });
 
-  it("keeps ruler numerals left-to-right so ticks and labels cannot drift apart", () => {
+  it("renders professional rulers with LTR numerals, origin ticks, and canvas tags", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
     );
     expect(html).toContain('class="ruler ruler-h"');
     expect(html).toContain('class="ruler ruler-v"');
+    expect(html).toContain("tick-label origin");
+    expect(html).toContain("metric-tag-bg");
+    expect(html).toContain("advance-tag-bg");
     expect(html).toContain('direction:ltr');
-    expect(html).not.toMatch(/<text(?![^>]*direction:ltr)[^>]*class="tick-label"/);
+    expect(html).not.toMatch(/<text(?![^>]*direction:ltr)[^>]*class="tick-label/);
   });
 
   it("derives metric zones and groups professional readouts on the canvas", () => {

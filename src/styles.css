@@ -809,24 +809,36 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 }
 .ruler-corner {
   position: absolute; z-index: 21; inset-block-start: 0; inset-inline-start: var(--rail-w);
-  width: 20px; height: 20px; display: grid; place-items: center;
-  background: var(--surface-2); border-inline-end: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  font-size: 7.5px; color: var(--muted); font-family: var(--font-mono);
+  width: 24px; height: 24px; display: grid; place-items: center; gap: 0;
+  background: var(--bg-app-2);
+  border-inline-end: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong);
+  color: var(--text-subtle); font-family: var(--font-mono); line-height: 1;
 }
-.ruler { position: absolute; z-index: 20; background: var(--surface-2); display: block; touch-action: none; }
+.ruler-corner small { font-size: 6.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
+.ruler {
+  position: absolute; z-index: 20; display: block; touch-action: none; overflow: visible;
+  background: color-mix(in srgb, var(--bg-app-2) 94%, var(--surface));
+  color: var(--text-subtle);
+}
 /* RTL: the rail sits on the right, the inspector on the left. */
 .ruler-h {
-  inset-block-start: 0; inset-inline-start: 0; height: 20px; border-bottom: 1px solid var(--line);
+  inset-block-start: 0; inset-inline-start: 0; height: 24px; border-bottom: 1px solid var(--border-strong);
   clip-path: inset(0 var(--rail-w) 0 var(--inspector-w));
 }
 .workspace-editor.inspector-collapsed .ruler-h { clip-path: inset(0 var(--rail-w) 0 0); }
 .ruler-v {
   inset-block-start: 0; inset-inline-start: var(--rail-w);
-  width: 20px; border-inline-end: 1px solid var(--line);
+  width: 24px; border-inline-end: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--bg-app-2) 94%, var(--surface));
 }
-.ruler .tick { stroke: var(--border-strong); stroke-width: 1; }
-.ruler .tick.major { stroke: var(--muted); stroke-width: 1.2; }
-.ruler .tick-label { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); direction: ltr; unicode-bidi: isolate; }
+.ruler .tick { stroke: color-mix(in srgb, var(--border-strong) 78%, transparent); stroke-width: 1; }
+.ruler .tick.major { stroke: var(--muted); stroke-width: 1; }
+.ruler .tick.origin { stroke: var(--accent); stroke-width: 1.4; }
+.ruler .tick-label { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.ruler .tick-label.origin { fill: var(--accent); font-weight: 600; }
+.ruler-cursor { stroke: var(--accent); stroke-width: 1; opacity: .75; pointer-events: none; }
+.ruler-cursor-badge { fill: var(--accent-fill); stroke: color-mix(in srgb, var(--accent) 55%, #000); stroke-width: 1; }
+.ruler-cursor-text { fill: #fff; font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 .ws-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .ws-canvas.pan-mode { cursor: grab; }
 .ws-canvas.pan-mode:active { cursor: grabbing; }
@@ -839,28 +851,33 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .grid-hidden { stroke: transparent; }
 
 /* M4 — metric layers stay neutral; only hover/selection uses the accent. */
-.metric-line { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 5 4; cursor: ns-resize; }
-.metric-line.baseline { stroke: var(--text-2); stroke-dasharray: none; stroke-width: 1.6; }
-.metric-line:hover, .metric-line:focus-visible { stroke: var(--accent); stroke-width: 1.6; outline: none; }
+.metric-line { stroke: color-mix(in srgb, var(--text-subtle) 65%, transparent); stroke-width: 1; stroke-dasharray: 4 4; cursor: ns-resize; }
+.metric-line.baseline { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.8; }
+.metric-line.ascender, .metric-line.descender { stroke: color-mix(in srgb, var(--warning) 55%, var(--text-subtle)); }
+.metric-line.capHeight, .metric-line.arabicBodyHeight { stroke: color-mix(in srgb, var(--info) 55%, var(--text-subtle)); }
+.metric-line.markTopZone, .metric-line.markBottomZone { stroke: color-mix(in srgb, var(--danger) 40%, var(--text-subtle)); stroke-dasharray: 2 3; }
+.metric-line:hover, .metric-line:focus-visible { stroke: var(--accent); stroke-width: 1.8; outline: none; }
 .metric-line.locked { cursor: default; opacity: .55; stroke-dasharray: 2 3; }
-.metric-label { fill: var(--text-subtle); font-size: 8.5px; font-family: var(--font-mono); pointer-events: none; }
-.advance-line { stroke: var(--line); stroke-width: 1; pointer-events: none; }
-.advance-line.advance-boundary { stroke: var(--border-strong); stroke-dasharray: 2 3; }
-.advance-label { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); pointer-events: none; }
-.advance-label.boundary { fill: var(--text-2); }
+.metric-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; }
+.metric-tag { fill: var(--text-2); font-size: 8.5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
+.advance-line { stroke: color-mix(in srgb, var(--border-strong) 70%, transparent); stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
+.advance-line.advance-boundary { stroke: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); stroke-dasharray: none; stroke-width: 1.2; }
+.advance-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; }
+.advance-tag { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
+.advance-tag.boundary { fill: var(--text-2); }
 
 /* Professional metric zones: derived areas, never interactive overlays. */
 .ws-metric-zones { pointer-events: none; }
-.metric-zone { stroke: transparent; }
-.metric-zone.ascender { fill: rgba(126, 148, 172, .13); }
-.metric-zone.body { fill: rgba(112, 158, 138, .15); }
-.metric-zone.cap { fill: rgba(150, 136, 172, .12); }
-.metric-zone.marks { fill: rgba(182, 146, 98, .13); }
-.metric-zone.descender { fill: rgba(166, 126, 136, .13); }
-.metric-zone.advance { fill: rgba(120, 140, 160, .09); }
-.metric-zone.bearing { fill: rgba(150, 130, 162, .10); }
+.metric-zone { stroke: transparent; shape-rendering: crispEdges; }
+.metric-zone.ascender { fill: color-mix(in srgb, var(--warning) 7%, transparent); }
+.metric-zone.body { fill: color-mix(in srgb, var(--info) 7%, transparent); }
+.metric-zone.cap { fill: color-mix(in srgb, var(--violet) 7%, transparent); }
+.metric-zone.marks { fill: color-mix(in srgb, var(--danger) 6%, transparent); }
+.metric-zone.descender { fill: color-mix(in srgb, var(--warning) 6%, transparent); }
+.metric-zone.advance { fill: color-mix(in srgb, var(--text-subtle) 4%, transparent); }
+.metric-zone.bearing { fill: color-mix(in srgb, var(--accent) 5%, transparent); }
 .metric-zone.locked { opacity: .45; }
-.metric-zone-label { fill: var(--text-subtle); font-size: 9px; font-family: var(--font-ui); }
+.metric-zone-label { fill: color-mix(in srgb, var(--text-subtle) 85%, transparent); font-size: 9px; font-family: var(--font-ui); }
 @media (forced-colors: active) {
   .metric-zone { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 3; }
 }

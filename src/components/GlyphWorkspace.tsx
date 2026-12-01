@@ -2253,7 +2253,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
           <div className="ws-canvas-wrap" ref={wrapRef}>
           {prefs.rulersVisible ? (
-            <div className="ruler-corner" title="مسطرة القياس">FU</div>
+            <div className="ruler-corner" title="وحدات الخط (Font Units)"><small>FU</small></div>
           ) : null}
           {prefs.rulersVisible ? (
             <svg
@@ -2295,15 +2295,50 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
             >
+              <rect x={0} y={0} width={size.w} height={RULER_THICKNESS} fill="transparent" />
               {xTicks.map((tick) => {
                 const x = crispPixel(worldToScreen({ x: tick.value, y: 0 }, viewport).x);
+                const top = tick.origin ? 2 : tick.major ? 10 : 17;
                 return (
                   <g key={`x-${tick.value}`}>
-                    <line x1={x} y1={tick.major ? 8 : 16} x2={x} y2={RULER_THICKNESS} className={tick.major ? "tick major" : "tick"} />
-                    {tick.label ? <text style={{ direction: "ltr", unicodeBidi: "isolate" }} x={x + 3} y={11} className="tick-label">{tick.label}</text> : null}
+                    <line
+                      x1={x} y1={top} x2={x} y2={RULER_THICKNESS}
+                      className={`tick ${tick.major ? "major" : ""} ${tick.origin ? "origin" : ""}`.trim()}
+                    />
+                    {tick.label ? (
+                      <text
+                        style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                        x={x + 3}
+                        y={12}
+                        className={`tick-label ${tick.origin ? "origin" : ""}`.trim()}
+                      >
+                        {tick.label}
+                      </text>
+                    ) : null}
                   </g>
                 );
               })}
+              {pointer ? (() => {
+                const px = crispPixel(worldToScreen({ x: pointer.x, y: 0 }, viewport).x);
+                const label = String(Math.round(pointer.x));
+                const badgeW = Math.max(28, label.length * 5.4 + 10);
+                const badgeX = Math.min(Math.max(2, px + 5), Math.max(2, size.w - badgeW - 2));
+                return (
+                  <g aria-hidden="true">
+                    <line x1={px} y1={0} x2={px} y2={RULER_THICKNESS} className="ruler-cursor" />
+                    <rect x={badgeX} y={4} width={badgeW} height={14} rx={2} className="ruler-cursor-badge" />
+                    <text
+                      style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                      x={badgeX + badgeW / 2}
+                      y={14}
+                      textAnchor="middle"
+                      className="ruler-cursor-text"
+                    >
+                      {label}
+                    </text>
+                  </g>
+                );
+              })() : null}
             </svg>
           ) : null}
           {prefs.rulersVisible ? (
@@ -2346,15 +2381,52 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
             >
+              <rect x={0} y={0} width={RULER_THICKNESS} height={size.h} fill="transparent" />
               {yTicks.map((tick) => {
                 const y = crispPixel(worldToScreen({ x: 0, y: tick.value }, viewport).y);
+                const left = tick.origin ? 2 : tick.major ? 10 : 17;
                 return (
                   <g key={`y-${tick.value}`}>
-                    <line x1={tick.major ? 8 : 16} y1={y} x2={RULER_THICKNESS} y2={y} className={tick.major ? "tick major" : "tick"} />
-                    {tick.label ? <text style={{ direction: "ltr", unicodeBidi: "isolate" }} x={2} y={y - 3} className="tick-label">{tick.label}</text> : null}
+                    <line
+                      x1={left} y1={y} x2={RULER_THICKNESS} y2={y}
+                      className={`tick ${tick.major ? "major" : ""} ${tick.origin ? "origin" : ""}`.trim()}
+                    />
+                    {tick.label ? (
+                      <text
+                        style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                        x={11}
+                        y={y - 3}
+                        textAnchor="middle"
+                        transform={`rotate(-90 11 ${y - 3})`}
+                        className={`tick-label ${tick.origin ? "origin" : ""}`.trim()}
+                      >
+                        {tick.label}
+                      </text>
+                    ) : null}
                   </g>
                 );
               })}
+              {pointer ? (() => {
+                const py = crispPixel(worldToScreen({ x: 0, y: pointer.y }, viewport).y);
+                const label = String(Math.round(pointer.y));
+                const badgeW = Math.max(20, label.length * 5.4 + 6);
+                const badgeY = Math.min(Math.max(18, py - 7), Math.max(18, size.h - 16));
+                return (
+                  <g aria-hidden="true">
+                    <line x1={0} y1={py} x2={RULER_THICKNESS} y2={py} className="ruler-cursor" />
+                    <rect x={2} y={badgeY} width={badgeW} height={14} rx={2} className="ruler-cursor-badge" />
+                    <text
+                      style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                      x={2 + badgeW / 2}
+                      y={badgeY + 10}
+                      textAnchor="middle"
+                      className="ruler-cursor-text"
+                    >
+                      {label}
+                    </text>
+                  </g>
+                );
+              })() : null}
             </svg>
           ) : null}
 
@@ -2477,9 +2549,17 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                       beginDrag({ kind: "metric", key: line.key }, event);
                     }}
                   />
-                  <text x={size.w - 8} y={y - 5} className="metric-label" textAnchor="end">
-                    {line.label} {line.value}
-                  </text>
+                  {(() => {
+                    const label = `${line.label} ${line.value}`;
+                    const tagW = Math.max(64, label.length * 6.2 + 10);
+                    const tagX = size.w - 8 - tagW;
+                    return (
+                      <g aria-hidden="true">
+                        <rect x={tagX} y={y - 16} width={tagW} height={15} rx={3} className="metric-tag-bg" />
+                        <text x={size.w - 13} y={y - 5} className="metric-tag" textAnchor="end">{label}</text>
+                      </g>
+                    );
+                  })()}
                 </g>
               );
             })}
@@ -2495,9 +2575,16 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     className={`advance-line ${special ? "advance-boundary" : "side-bearing"}`}
                     aria-hidden="true"
                   />
-                  <text x={x + 4} y={size.h - 44} className={`advance-label ${special ? "boundary" : ""}`}>
-                    {line.label} · {round(line.value)}
-                  </text>
+                  {(() => {
+                    const label = `${line.label} ${round(line.value)}`;
+                    const tagW = Math.max(56, label.length * 5.8 + 10);
+                    return (
+                      <g aria-hidden="true">
+                        <rect x={x + 4} y={size.h - 57} width={tagW} height={14} rx={3} className="advance-tag-bg" />
+                        <text x={x + 9} y={size.h - 47} className={`advance-tag ${special ? "boundary" : ""}`}>{label}</text>
+                      </g>
+                    );
+                  })()}
                 </g>
               );
             })}
