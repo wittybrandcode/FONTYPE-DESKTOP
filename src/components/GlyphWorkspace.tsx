@@ -1216,8 +1216,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   function processPointer(data: PointerData) {
     const screen = localPoint(data, data.surface);
     const world = screenToWorld(screen, latestRef.current.viewport);
-    queuePointer(world);
     const drag = dragRef.current;
+    // Avoid full React rerenders on every move frame; drag previews update DOM directly.
+    if (!drag || drag.kind === "pan") queuePointer(world);
     if (!drag) return;
     setBypassed(data.altKey);
 
