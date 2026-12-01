@@ -374,6 +374,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const rotateHandleRef = useRef<SVGCircleElement | null>(null);
   const transformHandleRefs = useRef<Record<string, SVGRectElement | null>>({});
   const selectionCountRef = useRef<SVGTextElement | null>(null);
+  const lastSnapKeyRef = useRef("");
   const latestRef = useRef({ project, viewport, size, selected });
   latestRef.current = { project, viewport, size, selected };
 
@@ -1301,10 +1302,17 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         dx = result.point.x - primary.x;
         dy = result.point.y - primary.y;
         currentSnapRef.current = result.winnerId;
-        setSnap(result.snapped ? result : null);
+        const snapKey = result.snapped ? result.active.map((t) => t.id).join("|") : "";
+        if (snapKey !== lastSnapKeyRef.current) {
+          lastSnapKeyRef.current = snapKey;
+          setSnap(result.snapped ? result : null);
+        }
       } else {
-        setSnap(null);
         currentSnapRef.current = null;
+        if (lastSnapKeyRef.current !== "") {
+          lastSnapKeyRef.current = "";
+          setSnap(null);
+        }
       }
       // Keep the project immutable until pointer-up. This prevents a full
       // 699-slot App re-render (readiness, recents, path revisions) per frame.
@@ -1495,6 +1503,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     dragSlotIdsRef.current = [];
     currentSnapRef.current = null;
     guideSnapRef.current = null;
+    lastSnapKeyRef.current = "";
     setSnap(null);
     setDragging(false);
   }
