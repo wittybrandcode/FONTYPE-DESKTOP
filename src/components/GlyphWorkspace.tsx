@@ -375,6 +375,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const transformHandleRefs = useRef<Record<string, SVGRectElement | null>>({});
   const selectionCountRef = useRef<SVGTextElement | null>(null);
   const lastSnapKeyRef = useRef("");
+  const dragSnapGroupRef = useRef<SVGGElement | null>(null);
+  const dragSnapResultRef = useRef<SnapResult | null>(null);
+  const dragNodeRefs = useRef<Array<{ id: string; node: SVGGraphicsElement | null }>>([]);
   const latestRef = useRef({ project, viewport, size, selected });
   latestRef.current = { project, viewport, size, selected };
 
@@ -1168,6 +1171,21 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     dragRef.current = state;
     dragPreviewRef.current = null;
     dragPreviewStateRef.current = null;
+    dragSnapResultRef.current = null;
+    dragNodeRefs.current = [];
+    if (state.kind === "move") {
+      // Cache the artwork nodes once so drag frames only touch attributes.
+      const canvas = canvasRef.current;
+      dragNodeRefs.current = Object.keys(state.placements).map((id) => ({
+        id,
+        node: canvas?.querySelector<SVGGraphicsElement>(`[data-slot-id="${id}"]`) ?? null,
+      }));
+      if (lastSnapKeyRef.current !== "") {
+        lastSnapKeyRef.current = "";
+        setSnap(null);
+      }
+      renderDragSnap(null);
+    }
     setBypassed(event.altKey);
     setDragging(true);
   }
@@ -1302,24 +1320,20 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         dx = result.point.x - primary.x;
         dy = result.point.y - primary.y;
         currentSnapRef.current = result.winnerId;
-        const snapKey = result.snapped ? result.active.map((t) => t.id).join("|") : "";
-        if (snapKey !== lastSnapKeyRef.current) {
-          lastSnapKeyRef.current = snapKey;
-          setSnap(result.snapped ? result : null);
-        }
+        const active = result.snapped ? result : null;
+        dragSnapResultRef.current = active;
+        renderDragSnap(active);
       } else {
         currentSnapRef.current = null;
-        if (lastSnapKeyRef.current !== "") {
-          lastSnapKeyRef.current = "";
-          setSnap(null);
-        }
+        dragSnapResultRef.current = null;
+        renderDragSnap(null);
       }
       // Keep the project immutable until pointer-up. This prevents a full
       // 699-slot App re-render (readiness, recents, path revisions) per frame.
       const preview = { dx, dy };
       dragPreviewRef.current = preview;
       dragPreviewStateRef.current = preview;
-      if (dragging) applyDragPreview(preview);
+      applyDragPreview(preview);
       return;
     }
 
@@ -1495,15 +1509,19 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       }
     }
 
-    applyDragPreview(null);
+    // Keep the dropped placement painted until React commits the same values.
+    applyDragPreview(drag.kind === "move" ? dragPreviewRef.current : null);
     dragRef.current = null;
     dragPreviewRef.current = null;
     dragPreviewStateRef.current = null;
     dragOriginRef.current = null;
     dragSlotIdsRef.current = [];
+    dragNodeRefs.current = [];
+    dragSnapResultRef.current = null;
     currentSnapRef.current = null;
     guideSnapRef.current = null;
     lastSnapKeyRef.current = "";
+    renderDragSnap(null);
     setSnap(null);
     setDragging(false);
   }
@@ -1881,24 +1899,67 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const slotMetricLines = sideBearingLayers(selected);
   const zones = zonesVisible ? metricZones(metrics, selected) : [];
 
-  function placementTransform(placement: Placement): string {
-    return `translate(${viewport.x + placement.x * viewport.zoom} ${viewport.y - placement.y * viewport.zoom}) rotate(${-placement.rotation}) scale(${viewport.zoom * placement.scaleX} ${-viewport.zoom * placement.scaleY})`;
+  function placementTransform(placement: Placement, vp: Viewport = viewport): string {
+    return `translate(${vp.x + placement.x * vp.zoom} ${vp.y - placement.y * vp.zoom}) rotate(${-placement.rotation}) scale(${vp.zoom * placement.scaleX} ${-vp.zoom * placement.scaleY})`;
   }
 
   function artworkTransformFor(slot: GlyphSlot): string {
     return placementTransform(effectivePlacement(slot));
   }
 
+  /** Snap cues are painted imperatively during a move so no React state updates run per frame. */
+  function renderDragSnap(result: SnapResult | null) {
+    const group = dragSnapGroupRef.current;
+    if (!group) return;
+    const { w, h } = latestRef.current.size;
+    const vp = latestRef.current.viewport;
+    const nodes: SVGElement[] = [];
+    if (result) {
+      for (const target of result.active) {
+        const value = target.lineValue ?? target.value;
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        if (target.axis === "x") {
+          const x = String(worldToScreen({ x: value, y: 0 }, vp).x);
+          line.setAttribute("x1", x);
+          line.setAttribute("y1", "0");
+          line.setAttribute("x2", x);
+          line.setAttribute("y2", String(h));
+        } else {
+          const y = String(worldToScreen({ x: 0, y: value }, vp).y);
+          line.setAttribute("x1", "0");
+          line.setAttribute("y1", y);
+          line.setAttribute("x2", String(w));
+          line.setAttribute("y2", y);
+        }
+        nodes.push(line);
+      }
+      if (result.active[0]) {
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("class", "snap-label");
+        text.setAttribute("x", "12");
+        text.setAttribute("y", String(h - 12));
+        text.textContent = `${result.active[0].label} · Δ ${round(snapDistanceFU(result, vp.zoom))} FU`;
+        nodes.push(text);
+      }
+    }
+    group.replaceChildren(...nodes);
+  }
+
   function applyDragPreview(preview: DragPreview | null) {
     dragPreviewStateRef.current = preview;
     const drag = dragRef.current;
-    if (drag?.kind !== "move" || !canvasRef.current) return;
+    if (drag?.kind !== "move") return;
 
-    const canvas = canvasRef.current;
-    const placements = Object.entries(drag.placements).map(([id, base]) => {
+    const vp = latestRef.current.viewport;
+    const cached = dragNodeRefs.current;
+    const entries = cached.length > 0
+      ? cached
+      : Object.keys(drag.placements).map((id) => ({ id, node: null as SVGGraphicsElement | null }));
+    const placements = entries.map(({ id, node }) => {
+      const base = drag.placements[id];
+      if (!base) return null;
       const placement = preview ? movePlacement(base, preview.dx, preview.dy) : base;
-      const node = canvas.querySelector<SVGGraphicsElement>(`[data-slot-id="${id}"]`);
-      node?.setAttribute("transform", placementTransform(placement));
+      node?.setAttribute("transform", placementTransform(placement, vp));
       const slot = latestRef.current.project.project.glyphSlots.find((s) => s.slotId === id);
       return slot?.import?.bounds
         ? {
@@ -3018,6 +3079,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 ) : null}
               </g>
             ) : null}
+
+            <g ref={dragSnapGroupRef} className="snap-cues" aria-hidden="true" />
 
             {bypassed && dragRef.current ? <text className="snap-bypass" x={12} y={20}>التقاط متوقف (Alt)</text> : null}
           </svg>
