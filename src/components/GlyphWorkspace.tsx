@@ -314,10 +314,12 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     setOpenSections((current) => ({ ...current, [key]: !current[key] }));
   }
   const [pointer, setPointer] = useState<Point | null>(null);
+  const pointerRef = useRef<Point | null>(null);
+  const pointerFlushRef = useRef<number | null>(null);
   const [snap, setSnap] = useState<SnapResult | null>(null);
   const [bypassed, setBypassed] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+  const dragPreviewStateRef = useRef<DragPreview | null>(null);
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [selectionIds, setSelectionIds] = useState<string[]>(() => {
     const first = slots.find((slot) => slot.originalSvg)?.slotId ?? slots[0]?.slotId ?? "";
@@ -428,6 +430,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       if (frameRef.current !== null && typeof cancelAnimationFrame === "function") {
         cancelAnimationFrame(frameRef.current);
       }
+      if (pointerFlushRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(pointerFlushRef.current);
+      }
       if (previewTimerRef.current !== null) window.clearTimeout(previewTimerRef.current);
       const jobId = previewJobRef.current;
       if (jobId) void api.engineCancel(jobId);
@@ -472,9 +477,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const yTicks = ruler.yTicks;
 
   /** Pointer drags stay local until pointer-up; artwork and guides share this preview. */
-  function effectivePlacement(slot: GlyphSlot): Placement {
-    return dragPreview && selectionIds.includes(slot.slotId)
-      ? movePlacement(slot.placement, dragPreview.dx, dragPreview.dy)
+  function effectivePlacement(slot: GlyphSlot, preview = dragPreviewStateRef.current): Placement {
+    return preview && selectionIds.includes(slot.slotId)
+      ? movePlacement(slot.placement, preview.dx, preview.dy)
       : slot.placement;
   }
 
@@ -499,7 +504,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             }]
           : [],
       ),
-    [selectedSlots, dragPreview, selectionIds],
+    [selectedSlots, selectionIds, dragging],
   );
   const selectionWorldBounds = useMemo(() => selectionBounds(placedRects), [placedRects]);
   const selectionCenter = useMemo<Point | null>(
@@ -1155,7 +1160,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     dragSlotIdsRef.current = slotIds;
     dragRef.current = state;
     dragPreviewRef.current = null;
-    setDragPreview(null);
+    dragPreviewStateRef.current = null;
     setBypassed(event.altKey);
     setDragging(true);
   }
@@ -1199,10 +1204,19 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     });
   }
 
+  function queuePointer(next: Point | null) {
+    pointerRef.current = next;
+    if (pointerFlushRef.current !== null || typeof requestAnimationFrame !== "function") return;
+    pointerFlushRef.current = requestAnimationFrame(() => {
+      pointerFlushRef.current = null;
+      setPointer(pointerRef.current);
+    });
+  }
+
   function processPointer(data: PointerData) {
     const screen = localPoint(data, data.surface);
     const world = screenToWorld(screen, latestRef.current.viewport);
-    setPointer(world);
+    queuePointer(world);
     const drag = dragRef.current;
     if (!drag) return;
     setBypassed(data.altKey);
@@ -1287,8 +1301,10 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       }
       // Keep the project immutable until pointer-up. This prevents a full
       // 699-slot App re-render (readiness, recents, path revisions) per frame.
-      dragPreviewRef.current = { dx, dy };
-      setDragPreview({ dx, dy });
+      const preview = { dx, dy };
+      dragPreviewRef.current = preview;
+      dragPreviewStateRef.current = preview;
+      if (dragging) applyDragPreview(preview);
       return;
     }
 
@@ -1464,9 +1480,10 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       }
     }
 
+    applyDragPreview(null);
     dragRef.current = null;
     dragPreviewRef.current = null;
-    setDragPreview(null);
+    dragPreviewStateRef.current = null;
     dragOriginRef.current = null;
     dragSlotIdsRef.current = [];
     currentSnapRef.current = null;
@@ -1848,9 +1865,23 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const slotMetricLines = sideBearingLayers(selected);
   const zones = zonesVisible ? metricZones(metrics, selected) : [];
 
-  function artworkTransformFor(slot: GlyphSlot): string {
-    const placement = effectivePlacement(slot);
+  function placementTransform(placement: Placement): string {
     return `translate(${viewport.x + placement.x * viewport.zoom} ${viewport.y - placement.y * viewport.zoom}) rotate(${-placement.rotation}) scale(${viewport.zoom * placement.scaleX} ${-viewport.zoom * placement.scaleY})`;
+  }
+
+  function artworkTransformFor(slot: GlyphSlot): string {
+    return placementTransform(effectivePlacement(slot));
+  }
+
+  function applyDragPreview(preview: DragPreview | null) {
+    dragPreviewStateRef.current = preview;
+    const drag = dragRef.current;
+    if (drag?.kind !== "move" || !canvasRef.current) return;
+    for (const [id, base] of Object.entries(drag.placements)) {
+      const placement = preview ? movePlacement(base, preview.dx, preview.dy) : base;
+      const node = canvasRef.current.querySelector<SVGGraphicsElement>(`[data-slot-id="${id}"]`);
+      node?.setAttribute("transform", placementTransform(placement));
+    }
   }
 
   function zoneRect(zone: MetricZone): { x: number; y: number; width: number; height: number } {
@@ -2294,6 +2325,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
+              onPointerLeave={() => { if (!dragRef.current) queuePointer(null); }}
             >
               <rect x={0} y={0} width={size.w} height={RULER_THICKNESS} fill="transparent" />
               {xTicks.map((tick) => {
@@ -2380,6 +2412,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onPointerCancel={onPointerUp}
+              onPointerLeave={() => { if (!dragRef.current) queuePointer(null); }}
             >
               <rect x={0} y={0} width={RULER_THICKNESS} height={size.h} fill="transparent" />
               {yTicks.map((tick) => {
@@ -2458,6 +2491,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onPointerLeave={() => { if (!dragRef.current) queuePointer(null); }}
             onContextMenu={(event) => event.preventDefault()}
           >
             <title>مساحة رسم الخانة</title>
@@ -2660,6 +2694,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 return (
                   <path
                     key={slot.slotId}
+                    data-slot-id={slot.slotId}
                     d={slot.import?.previewPath ?? ""}
                     transform={artworkTransformFor(slot)}
                     className={`workspace-artwork ${isSelected ? "is-selected" : ""} ${tool === "path" ? "is-parted" : ""}`}
