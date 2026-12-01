@@ -1227,7 +1227,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     // Avoid full React rerenders on every move frame; drag previews update DOM directly.
     if (!drag || drag.kind === "pan") queuePointer(world);
     if (!drag) return;
-    setBypassed(data.altKey);
+    if (data.altKey !== bypassed) setBypassed(data.altKey);
 
     if (drag.kind === "pan") {
       setViewport({
