@@ -368,6 +368,12 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const pendingPointerRef = useRef<PointerData | null>(null);
   const frameRef = useRef<number | null>(null);
   const minimapDragRef = useRef(false);
+  const selectionRef = useRef<SVGGElement | null>(null);
+  const selectionBoxRef = useRef<SVGRectElement | null>(null);
+  const rotateLineRef = useRef<SVGLineElement | null>(null);
+  const rotateHandleRef = useRef<SVGCircleElement | null>(null);
+  const transformHandleRefs = useRef<Record<string, SVGRectElement | null>>({});
+  const selectionCountRef = useRef<SVGTextElement | null>(null);
   const latestRef = useRef({ project, viewport, size, selected });
   latestRef.current = { project, viewport, size, selected };
 
@@ -1878,10 +1884,60 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     dragPreviewStateRef.current = preview;
     const drag = dragRef.current;
     if (drag?.kind !== "move" || !canvasRef.current) return;
-    for (const [id, base] of Object.entries(drag.placements)) {
+
+    const canvas = canvasRef.current;
+    const placements = Object.entries(drag.placements).map(([id, base]) => {
       const placement = preview ? movePlacement(base, preview.dx, preview.dy) : base;
-      const node = canvasRef.current.querySelector<SVGGraphicsElement>(`[data-slot-id="${id}"]`);
+      const node = canvas.querySelector<SVGGraphicsElement>(`[data-slot-id="${id}"]`);
       node?.setAttribute("transform", placementTransform(placement));
+      const slot = latestRef.current.project.project.glyphSlots.find((s) => s.slotId === id);
+      return slot?.import?.bounds
+        ? {
+            id,
+            bounds: {
+              xMin: slot.import.bounds[0],
+              yMin: slot.import.bounds[1],
+              xMax: slot.import.bounds[2],
+              yMax: slot.import.bounds[3],
+            },
+            placement,
+          }
+        : null;
+    }).filter((item): item is PlacedRect => Boolean(item));
+
+    const box = selectionBounds(placements);
+    if (!box || !selectionRef.current) return;
+    const currentViewport = latestRef.current.viewport;
+    const tl = worldToScreen({ x: box.xMin, y: box.yMax }, currentViewport);
+    const br = worldToScreen({ x: box.xMax, y: box.yMin }, currentViewport);
+    const x = tl.x;
+    const y = tl.y;
+    const width = br.x - tl.x;
+    const height = br.y - tl.y;
+    const cx = (tl.x + br.x) / 2;
+    const cy = (tl.y + br.y) / 2;
+
+    selectionBoxRef.current?.setAttribute("x", String(x));
+    selectionBoxRef.current?.setAttribute("y", String(y));
+    selectionBoxRef.current?.setAttribute("width", String(width));
+    selectionBoxRef.current?.setAttribute("height", String(height));
+    rotateLineRef.current?.setAttribute("x1", String(cx));
+    rotateLineRef.current?.setAttribute("y1", String(y));
+    rotateLineRef.current?.setAttribute("x2", String(cx));
+    rotateLineRef.current?.setAttribute("y2", String(y - 24));
+    rotateHandleRef.current?.setAttribute("cx", String(cx));
+    rotateHandleRef.current?.setAttribute("cy", String(y - 24));
+    selectionCountRef.current?.setAttribute("x", String(x));
+    selectionCountRef.current?.setAttribute("y", String(y - 8));
+
+    const handles: Array<[string, number, number]> = [
+      ["nw", x, y], ["ne", x + width, y], ["se", x + width, y + height], ["sw", x, y + height],
+      ["n", cx, y], ["e", x + width, cy], ["s", cx, y + height], ["w", x, cy],
+    ];
+    for (const [key, hx, hy] of handles) {
+      const node = transformHandleRefs.current[key];
+      node?.setAttribute("x", String(hx - 4));
+      node?.setAttribute("y", String(hy - 4));
     }
   }
 
@@ -2827,8 +2883,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             ) : null}
 
             {selectionScreenBounds && selectionWorldBounds && renderedSlots.length > 0 && !panMode ? (
-              <g className="ws-transform-box" aria-hidden="true">
+              <g ref={selectionRef} className="ws-transform-box" aria-hidden="true">
                 <rect
+                  ref={selectionBoxRef}
                   className="ws-transform-outline"
                   x={selectionScreenBounds.x}
                   y={selectionScreenBounds.y}
@@ -2837,6 +2894,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   pointerEvents="none"
                 />
                 <line
+                  ref={rotateLineRef}
                   className="ws-transform-stem"
                   x1={selectionScreenBounds.centerX}
                   y1={selectionScreenBounds.y}
@@ -2845,6 +2903,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   pointerEvents="none"
                 />
                 <circle
+                  ref={rotateHandleRef}
                   className="ws-transform-rotate"
                   cx={selectionScreenBounds.centerX}
                   cy={selectionScreenBounds.y - 24}
@@ -2854,6 +2913,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 {transformHandles.map((handle) => (
                   <rect
                     key={handle.key}
+                    ref={(node) => { transformHandleRefs.current[handle.key] = node; }}
                     className="ws-transform-handle"
                     x={handle.x - 3}
                     y={handle.y - 3}
@@ -2863,7 +2923,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     onPointerDown={(event) => beginHandleDrag(handle, event)}
                   />
                 ))}
-                <text className="ws-transform-count" x={selectionScreenBounds.x} y={selectionScreenBounds.y - 8}>
+                <text ref={selectionCountRef} className="ws-transform-count" x={selectionScreenBounds.x} y={selectionScreenBounds.y - 8}>
                   {selectionIds.length}
                 </text>
               </g>
