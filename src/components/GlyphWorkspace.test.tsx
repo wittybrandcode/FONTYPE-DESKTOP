@@ -234,6 +234,25 @@ describe("redesigned glyph workspace", () => {
     expect(html).not.toContain('data-metric-line="rsb"');
   });
 
+  it("bounds smart alignment guides when a font has hundreds of imported slots", () => {
+    const handle = importedFixture();
+    const source = handle.project.glyphSlots[0];
+    handle.project.glyphSlots = [
+      source,
+      ...Array.from({ length: 300 }, (_, index) => ({
+        ...source,
+        slotId: `bulk-${index}`,
+        glyphName: `bulk.${index}`,
+        import: source.import ? { ...source.import } : null,
+      })),
+    ];
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={handle} onProject={() => {}} onNotice={() => {}} />,
+    );
+    const group = html.match(/<g class="smart-guides"[\s\S]*?<\/g>/)?.[0] ?? "";
+    expect((group.match(/<line/g) ?? []).length).toBeLessThanOrEqual(10);
+  });
+
   it("keeps the slot fold order while exposing contextual inspector tabs", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,

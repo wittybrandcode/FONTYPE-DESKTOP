@@ -208,6 +208,10 @@ const SLOT_STATUS_LABELS: Record<string, string> = {
   error: "خطأ",
 };
 
+/** Idle alignment cues stay bounded even on fonts with hundreds of slots. */
+const SMART_CUE_NEIGHBOURS = 12;
+const SMART_CUE_PER_AXIS = 5;
+
 function slotStatusTone(status?: string): "ready" | "imported" | "review" | "error" | "empty" | "idle" {
   if (status === "ready" || status === "imported" || status === "error") return status;
   if (status === "needs-review") return "review";
@@ -715,9 +719,22 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     [upm, selected, bounds, metrics, prefs.guides, ruler.scale, visibleRange],
   );
 
-  const smartCueItems = useMemo<PlacedRect[]>(
-    () =>
-      slots.flatMap((slot) => {
+  /**
+   * Idle alignment hints relate the selection to its nearest neighbours only.
+   * A full 699-slot Arabic font would otherwise pair every glyph with every
+   * other glyph and paint hundreds of thousands of guide lines.
+   */
+  const smartCueItems = useMemo<PlacedRect[]>(() => {
+    const anchor = selected && bounds
+      ? transformRect(
+          { xMin: bounds[0], yMin: bounds[1], xMax: bounds[2], yMax: bounds[3] },
+          selected.placement,
+        )
+      : null;
+    const anchorX = anchor ? (anchor.xMin + anchor.xMax) / 2 : 0;
+    const anchorY = anchor ? (anchor.yMin + anchor.yMax) / 2 : 0;
+    return slots
+      .flatMap((slot) => {
         if (!slot.import?.bounds) return [];
         const rect = {
           xMin: slot.import.bounds[0],
@@ -726,22 +743,37 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
           yMax: slot.import.bounds[3],
         };
         if (!rectsIntersect(rect, visibleRange)) return [];
-        return [{ id: slot.slotId, bounds: rect, placement: slot.placement }];
-      }),
-    [slots, visibleRange],
-  );
-  const smartCues = useMemo(
-    () =>
-      !dragging && prefs.snapEnabled && !bypassed && !panMode
-        ? smartGuides(
-            smartCueItems,
-            (item) => transformRect(item.bounds, item.placement),
-            prefs.snapTolerancePx / Math.max(viewport.zoom, 1e-6),
-            selected?.metrics.advanceWidth,
-          )
-        : [],
-    [dragging, prefs.snapEnabled, prefs.snapTolerancePx, bypassed, panMode, smartCueItems, viewport.zoom, selected?.metrics.advanceWidth],
-  );
+        const placed = transformRect(rect, slot.placement);
+        const distance =
+          Math.abs((placed.xMin + placed.xMax) / 2 - anchorX)
+          + Math.abs((placed.yMin + placed.yMax) / 2 - anchorY);
+        return [{ id: slot.slotId, bounds: rect, placement: slot.placement, distance }];
+      })
+      .sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id))
+      .slice(0, SMART_CUE_NEIGHBOURS)
+      .map(({ id, bounds: itemBounds, placement }) => ({ id, bounds: itemBounds, placement }));
+  }, [slots, visibleRange, selected, bounds]);
+  const smartCues = useMemo(() => {
+    if (dragging || !prefs.snapEnabled || bypassed || panMode || smartCueItems.length < 2) return [];
+    const raw = smartGuides(
+      smartCueItems,
+      (item) => transformRect(item.bounds, item.placement),
+      prefs.snapTolerancePx / Math.max(viewport.zoom, 1e-6),
+      selected?.metrics.advanceWidth,
+    );
+    // Coincident edges collapse to one cue per position, capped per axis.
+    const seen = new Set<string>();
+    const perAxis = { x: 0, y: 0 };
+    const kept: typeof raw = [];
+    for (const guide of raw) {
+      const key = `${guide.axis}:${Math.round(guide.value * 100) / 100}`;
+      if (seen.has(key) || perAxis[guide.axis] >= SMART_CUE_PER_AXIS) continue;
+      seen.add(key);
+      perAxis[guide.axis] += 1;
+      kept.push(guide);
+    }
+    return kept;
+  }, [dragging, prefs.snapEnabled, prefs.snapTolerancePx, bypassed, panMode, smartCueItems, viewport.zoom, selected?.metrics.advanceWidth]);
 
   /** 120ms debounce + cancellation keeps rapid edits from queueing stale shapes. */
   useEffect(() => {
