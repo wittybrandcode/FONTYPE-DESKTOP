@@ -211,11 +211,19 @@ describe("redesigned glyph workspace", () => {
     expect(html).toMatch(/id="ws-metric-legend-body"[^>]*hidden/);
   });
 
-  it("paints no zone captions or dotted fill over the drawing surface", () => {
+  it("paints bounded, colour-keyed area captions instead of a neutral wash", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
     );
-    expect(html).not.toContain("metric-zone-label");
+    expect(html).toContain("metric-zone-label tone-ascender");
+    expect(html).toContain('data-metric-zone-label="zone-ascender"');
+    expect(html).toContain("zone-label-swatch");
+    expect(html).toContain("zone-swatch tone-marks");
+    const captions = html.match(/data-metric-zone-label=/g) ?? [];
+    expect(captions.length).toBeGreaterThan(0);
+    expect(captions.length).toBeLessThanOrEqual(6);
+    expect(html).toContain("metric-tag-key");
+    expect(html).toContain("advance-tag-key");
     expect(html).not.toContain("canvas-dots");
   });
 

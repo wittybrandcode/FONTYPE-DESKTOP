@@ -67,4 +67,9 @@ describe("M4 metric layers", () => {
       [0, 600], [0, 40], [540, 600],
     ]);
   });
+
+  it("formats fractional zone bounds with one decimal and no trailing zeros", () => {
+    const zones = metricZones({ ...metrics, ascender: 812.5 }, null);
+    expect(zoneReadout(zones[0])).toBe("0…812.5");
+  });
 });

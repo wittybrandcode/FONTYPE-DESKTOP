@@ -844,37 +844,72 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ws-canvas.pan-mode { cursor: grab; }
 .ws-canvas.pan-mode:active { cursor: grabbing; }
 .ws-background { fill: var(--canvas-bg); }
-.em-frame { fill: none; stroke: var(--text-subtle); stroke-width: 1; stroke-dasharray: 4 4; opacity: .38; pointer-events: none; }
+.em-frame { fill: color-mix(in srgb, #ffffff 1.8%, transparent); stroke: var(--text-subtle); stroke-width: 1; stroke-dasharray: 4 4; opacity: .38; pointer-events: none; }
 .ws-grid line { pointer-events: none; }
 .grid-major { stroke: #262626; stroke-width: 1; }
 .grid-minor { stroke: #1d1d1d; stroke-width: 1; }
 .grid-hidden { stroke: transparent; }
 
-/* M4 — one neutral metric language; only baseline, hover and selection use the accent. */
+/* M4 — each metric family carries the same hue as its area; baseline stays the single accent. */
 .metric-line { stroke: color-mix(in srgb, var(--text-subtle) 38%, transparent); stroke-width: 1; stroke-dasharray: 4 4; cursor: ns-resize; }
 .metric-line.baseline { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.6; }
-.metric-line.ascender, .metric-line.descender { stroke: color-mix(in srgb, var(--text-subtle) 52%, transparent); }
-.metric-line.capHeight, .metric-line.arabicBodyHeight { stroke: color-mix(in srgb, var(--text-subtle) 50%, transparent); }
-.metric-line.markTopZone, .metric-line.markBottomZone { stroke: color-mix(in srgb, var(--text-subtle) 38%, transparent); stroke-dasharray: 2 3; }
+.metric-line.ascender { stroke: color-mix(in srgb, var(--zone-ascender-strong) 58%, transparent); }
+.metric-line.descender { stroke: color-mix(in srgb, var(--zone-descender-strong) 58%, transparent); }
+.metric-line.capHeight { stroke: color-mix(in srgb, var(--zone-cap-strong) 58%, transparent); }
+.metric-line.arabicBodyHeight { stroke: color-mix(in srgb, var(--zone-body-strong) 58%, transparent); }
+.metric-line.markTopZone, .metric-line.markBottomZone { stroke: color-mix(in srgb, var(--zone-marks-strong) 62%, transparent); stroke-dasharray: 2 3; }
 .metric-line:hover, .metric-line:focus-visible { stroke: var(--accent); stroke-width: 1.6; outline: none; }
 .metric-line.locked { cursor: default; opacity: .55; stroke-dasharray: 2 3; }
 .metric-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .metric-tag { fill: var(--text-2); font-size: 8.5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
+/* Colour key on each tag: the same family hue as the line and its area. */
+.metric-tag-key { pointer-events: none; }
+.metric-tag-key.ascender { fill: var(--zone-ascender-strong); }
+.metric-tag-key.descender { fill: var(--zone-descender-strong); }
+.metric-tag-key.capHeight { fill: var(--zone-cap-strong); }
+.metric-tag-key.arabicBodyHeight { fill: var(--zone-body-strong); }
+.metric-tag-key.markTopZone, .metric-tag-key.markBottomZone { fill: var(--zone-marks-strong); }
+.metric-tag-key.baseline { fill: var(--accent); }
 .advance-line { stroke: color-mix(in srgb, var(--border-strong) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
-.advance-line.advance-boundary { stroke: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); stroke-dasharray: none; stroke-width: 1.2; }
+.advance-line.advance-boundary { stroke: color-mix(in srgb, var(--zone-advance-strong) 58%, var(--border-strong)); stroke-dasharray: none; stroke-width: 1.2; }
+.advance-line.side-bearing { stroke: color-mix(in srgb, var(--zone-bearing-strong) 48%, transparent); }
 .advance-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .advance-tag { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
 .advance-tag.boundary { fill: var(--text-2); }
+.advance-tag-key { pointer-events: none; }
+.advance-tag-key.advance { fill: var(--zone-advance-strong); }
+.advance-tag-key.bearing { fill: var(--zone-bearing-strong); }
 
-/* Professional metric zones: quiet neutral areas; their names live in the legend. */
+/* Professional measurement areas: one hue per type, still quiet enough for the glyph. */
 .ws-metric-zones { pointer-events: none; }
-.metric-zone { fill: color-mix(in srgb, var(--text-subtle) 2.5%, transparent); stroke: transparent; shape-rendering: crispEdges; }
-.metric-zone.marks { fill: color-mix(in srgb, var(--text-subtle) 3.5%, transparent); }
-.metric-zone.advance { fill: transparent; }
-.metric-zone.bearing { fill: color-mix(in srgb, var(--accent) 2.5%, transparent); }
+.metric-zone { fill: color-mix(in srgb, var(--zone-color, var(--text-subtle)) 6%, transparent); stroke: transparent; shape-rendering: crispEdges; }
+.metric-zone.ascender { --zone-color: var(--zone-ascender); fill: color-mix(in srgb, var(--zone-ascender) 7%, transparent); }
+.metric-zone.body { --zone-color: var(--zone-body); fill: color-mix(in srgb, var(--zone-body) 8%, transparent); }
+.metric-zone.cap { --zone-color: var(--zone-cap); fill: color-mix(in srgb, var(--zone-cap) 7%, transparent); }
+.metric-zone.marks { --zone-color: var(--zone-marks); fill: color-mix(in srgb, var(--zone-marks) 9%, transparent); }
+.metric-zone.descender { --zone-color: var(--zone-descender); fill: color-mix(in srgb, var(--zone-descender) 8%, transparent); }
+.metric-zone.advance { --zone-color: var(--zone-advance); fill: color-mix(in srgb, var(--zone-advance) 4%, transparent); }
+.metric-zone.bearing { --zone-color: var(--zone-bearing); fill: color-mix(in srgb, var(--zone-bearing) 9%, transparent); }
 .metric-zone.locked { opacity: .45; }
+
+/* In-band captions: a colour chip, the area name, then its exact FU range. */
+.ws-zone-labels { pointer-events: none; }
+.metric-zone-label { --zone-color: var(--text-subtle); --zone-strong: var(--text-2); opacity: .92; }
+.metric-zone-label.locked { opacity: .5; }
+.zone-label-swatch { fill: var(--zone-strong); stroke: color-mix(in srgb, var(--zone-strong) 45%, #000); stroke-width: .5; }
+.zone-label-text { fill: var(--zone-strong); font-size: 8.5px; font-weight: 500; paint-order: stroke; stroke: var(--canvas-bg); stroke-width: 2.6px; stroke-linejoin: round; }
+.zone-label-range { fill: color-mix(in srgb, var(--zone-strong) 78%, var(--text-subtle)); font-family: var(--font-mono); font-size: 8px; font-variant-numeric: tabular-nums; }
+.tone-ascender { --zone-color: var(--zone-ascender); --zone-strong: var(--zone-ascender-strong); }
+.tone-body { --zone-color: var(--zone-body); --zone-strong: var(--zone-body-strong); }
+.tone-cap { --zone-color: var(--zone-cap); --zone-strong: var(--zone-cap-strong); }
+.tone-marks { --zone-color: var(--zone-marks); --zone-strong: var(--zone-marks-strong); }
+.tone-descender { --zone-color: var(--zone-descender); --zone-strong: var(--zone-descender-strong); }
+.tone-advance { --zone-color: var(--zone-advance); --zone-strong: var(--zone-advance-strong); }
+.tone-bearing { --zone-color: var(--zone-bearing); --zone-strong: var(--zone-bearing-strong); }
 @media (forced-colors: active) {
   .metric-zone { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 3; }
+  .zone-label-text, .zone-label-range { fill: CanvasText; stroke: none; }
+  .zone-label-swatch { fill: CanvasText; }
 }
 
 .ws-metric-legend {
@@ -918,8 +953,14 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .metric-legend-toggle svg { transition: transform .12s ease; }
 .ws-metric-legend.is-open .metric-legend-toggle svg { transform: rotate(180deg); }
 .ws-metric-legend:not(.is-open) { max-height: none; overflow: visible; }
-.metric-legend-body { display: flex; flex-direction: column; gap: 2px; min-width: 176px; }
+.metric-legend-body { display: flex; flex-direction: column; gap: 2px; min-width: 204px; }
 .metric-legend-body[hidden] { display: none; }
+.metric-legend-zone { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.zone-swatch {
+  display: inline-block; width: 7px; height: 7px; border-radius: 2px; flex: 0 0 auto;
+  background: var(--zone-strong, var(--text-subtle));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--zone-strong, var(--text-subtle)) 35%, transparent);
+}
 @media (prefers-reduced-motion: reduce) {
   .metric-legend-toggle svg { transition: none; }
 }
@@ -941,12 +982,15 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ws-canvas.drag-move .advance-line { opacity: .55; }
 .ws-canvas.drag-move .metric-tag-bg,
 .ws-canvas.drag-move .metric-tag,
+.ws-canvas.drag-move .metric-tag-key,
 .ws-canvas.drag-move .advance-tag-bg,
-.ws-canvas.drag-move .advance-tag { opacity: .2; }
+.ws-canvas.drag-move .advance-tag,
+.ws-canvas.drag-move .advance-tag-key { opacity: .2; }
+.ws-canvas.drag-move .ws-zone-labels { opacity: .25; }
 .ws-canvas.drag-move .workspace-guide,
 .ws-canvas.drag-move .guide-label { opacity: .35; }
 .ws-canvas.drag-move .anchor-connection { opacity: .25; }
-.workspace-artwork { fill: var(--text-2); stroke: var(--accent); stroke-width: 1; cursor: move; }
+.workspace-artwork { fill: #e7e2d8; stroke: color-mix(in srgb, var(--text-subtle) 72%, transparent); stroke-width: 1; cursor: move; }
 .canvas-empty { fill: var(--text-subtle); font-size: 12px; }
 .anchor-connection { stroke: color-mix(in srgb, var(--text-subtle) 60%, transparent); stroke-width: 1; stroke-dasharray: 2 4; opacity: .55; pointer-events: none; }
 .anchor-marker { cursor: grab; }

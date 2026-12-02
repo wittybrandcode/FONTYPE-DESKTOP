@@ -157,5 +157,11 @@ export function metricZones(metrics: GlobalMetrics, slot: GlyphSlot | null): Met
 
 /** Compact range label for the canvas legend and accessibility readouts. */
 export function zoneReadout(zone: MetricZone): string {
-  return `${zone.from}…${zone.to}`;
+  return `${formatZoneValue(zone.from)}…${formatZoneValue(zone.to)}`;
+}
+
+/** Keeps integer font units clean and fractional metrics readable. */
+export function formatZoneValue(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }

@@ -56,6 +56,7 @@ import {
   snapGuidePosition,
 } from "../core/snapping";
 import {
+  formatZoneValue,
   metricLayers,
   metricZones,
   sideBearingLayers,
@@ -211,6 +212,8 @@ const SLOT_STATUS_LABELS: Record<string, string> = {
 /** Idle alignment cues stay bounded even on fonts with hundreds of slots. */
 const SMART_CUE_NEIGHBOURS = 12;
 const SMART_CUE_PER_AXIS = 5;
+/** Mirrors `--rail-w`; answer readouts must never slide under the floating tool rail. */
+const TOOL_RAIL_PX = 40;
 
 function slotStatusTone(status?: string): "ready" | "imported" | "review" | "error" | "empty" | "idle" {
   if (status === "ready" || status === "imported" || status === "error") return status;
@@ -249,6 +252,21 @@ function setMetricValue(metrics: GlobalMetrics, key: string, value: number | nul
 function round(value: number, digits = 1): number {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
+}
+
+/** Decimal places that actually mean something at the current zoom. */
+function zoomPrecision(zoom: number): number {
+  if (zoom >= 8) return 2;
+  if (zoom >= 2) return 1;
+  return 0;
+}
+
+/** Font-unit readout: integers stay clean, sub-unit values appear when zoomed in. */
+function formatFU(value: number, zoom = 1): string {
+  if (!Number.isFinite(value)) return "—";
+  const digits = zoomPrecision(zoom);
+  const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(digits);
 }
 
 function normalizePlacement(placement: Placement): Placement {
@@ -1947,6 +1965,14 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const slotMetricLines = sideBearingLayers(selected);
   const zones = zonesVisible ? metricZones(metrics, selected) : [];
 
+  /** The floating rail, ruler and inspector cover the canvas edges; readouts stay inside. */
+  const canvasLeft = inspectorOpen ? inspectorWidth : 0;
+  const canvasRight = size.w - TOOL_RAIL_PX - (prefs.rulersVisible ? RULER_THICKNESS : 0);
+  // Keep captions clear of the open legend instead of hiding them underneath it.
+  const zoneLabelX = canvasLeft + (legendOpen ? 224 : 14);
+  const zoneLabelRoom = canvasRight - zoneLabelX > 140;
+  const zoneLabelOverMinimap = minimapVisible && zoneLabelX < canvasLeft + 148;
+
   const essentialMetrics = new Set(["baseline", "ascender", "descender", "arabicBodyHeight"]);
 
   /** Drop lines that land on the same screen pixel so strokes never double up. */
@@ -2002,7 +2028,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         x: worldToScreen({ x: line.value, y: 0 }, viewport).x,
         boundary: line.key.startsWith("advance:"),
       }))
-      .filter((row) => row.x >= 2 && row.x <= size.w - 2)
+      .filter((row) => row.x >= canvasLeft + 2 && row.x <= canvasRight - 2)
       .sort((a, b) => Number(b.boundary) - Number(a.boundary) || a.x - b.x);
     const kept: number[] = [];
     const keys = new Set<string>();
@@ -2012,6 +2038,31 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       keys.add(row.key);
     }
     return keys;
+  })();
+
+  /**
+   * Area captions live inside their bands on the visible left edge. They are
+   * dropped when the band is too thin, when two captions would touch, or when
+   * the minimap owns that corner.
+   */
+  const zoneLabels = (() => {
+    if (!zonesVisible || !zoneLabelRoom) return [];
+    const labels: Array<{ zone: MetricZone; y: number }> = [];
+    const used: number[] = [];
+    const lowest = size.h - 38;
+    for (const zone of zones) {
+      if (zone.axis !== "y") continue;
+      const top = worldToScreen({ x: 0, y: zone.to }, viewport).y;
+      const bottom = worldToScreen({ x: 0, y: zone.from }, viewport).y;
+      if (bottom - top < 18) continue;
+      const center = (top + bottom) / 2;
+      if (center < 34 || center > lowest) continue;
+      if (used.some((value) => Math.abs(value - center) < 15)) continue;
+      if (zoneLabelOverMinimap && center > size.h - 32 - 84 - 12) continue;
+      used.push(center);
+      labels.push({ zone, y: center });
+    }
+    return labels;
   })();
 
   function placementTransform(placement: Placement, vp: Viewport = viewport): string {
@@ -2051,9 +2102,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       if (result.active[0]) {
         const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
         text.setAttribute("class", "snap-label");
-        text.setAttribute("x", "12");
-        text.setAttribute("y", String(h - 12));
-        text.textContent = `${result.active[0].label} · Δ ${round(snapDistanceFU(result, vp.zoom))} FU`;
+        text.setAttribute("x", String(canvasLeft + 14));
+        text.setAttribute("y", String(h - 40));
+        text.textContent = `${result.active[0].label} · Δ ${formatFU(snapDistanceFU(result, vp.zoom), vp.zoom)} FU`;
         nodes.push(text);
       }
     }
@@ -2391,8 +2442,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
           <div className="canvas-view-label" aria-label="قراءات مساحة الرسم">
             <span>الموضع</span>
-            <strong dir="ltr">{pointer ? `X ${round(pointer.x)} · Y ${round(pointer.y)}` : "X — · Y —"}</strong>
-            <small dir="ltr">{`${Math.round(viewport.zoom * 100)}% · ${upm} FU`}</small>
+            <strong dir="ltr">{pointer ? `X ${formatFU(pointer.x, viewport.zoom)} · Y ${formatFU(pointer.y, viewport.zoom)}` : "X — · Y —"}</strong>
+            <small dir="ltr">{`${Math.round(viewport.zoom * 100)}% · ${formatFU(1 / viewport.zoom, viewport.zoom)} FU/px · ${upm} FU`}</small>
             <span>تحديد: {selectionIds.length}</span>
           </div>
 
@@ -2447,10 +2498,24 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               aria-controls="ws-metric-legend-body"
               onClick={() => setLegendOpen((value) => !value)}
             >
-              <span>القياسات</span>
+              <span>المناطق والقياسات</span>
               <Icon name="chevronDown" size={11} />
             </button>
             <div id="ws-metric-legend-body" className="metric-legend-body" hidden={!legendOpen}>
+            <section className="metric-legend-group">
+              <h4>أنواع مساحات الكانفاس</h4>
+              {zones.length === 0 ? (
+                <p className="metric-legend-empty">المناطق مخفية</p>
+              ) : zones.map((zone) => (
+                <div key={zone.key} className="metric-legend-readout" data-metric-zone-readout={zone.key}>
+                  <span className="metric-legend-zone">
+                    <i className={`zone-swatch tone-${zone.tone}`} aria-hidden="true" />
+                    {zone.label}
+                  </span>
+                  <code dir="ltr">{zoneReadout(zone)}</code>
+                </div>
+              ))}
+            </section>
             {METRIC_GROUPS.map((group) => (
               <section key={group.key} className="metric-legend-group">
                 <h4>{group.label}</h4>
@@ -2484,24 +2549,16 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   ["rightSideBearing", "الحافة اليمنى"],
                 ].map(([key, label]) => (
                   <div key={key} className="metric-legend-readout">
-                    <span>{label}</span>
+                    <span className="metric-legend-zone">
+                      <i className={`zone-swatch tone-${key === "advanceWidth" ? "advance" : "bearing"}`} aria-hidden="true" />
+                      {label}
+                    </span>
                     <code dir="ltr">{selected.metrics[key as keyof typeof selected.metrics]}</code>
                   </div>
                 ))
               ) : (
                 <p className="metric-legend-empty">لا توجد خانة محددة</p>
               )}
-            </section>
-            <section className="metric-legend-group">
-              <h4>مناطق الكانفاس</h4>
-              {zones.length === 0 ? (
-                <p className="metric-legend-empty">المناطق مخفية</p>
-              ) : zones.map((zone) => (
-                <div key={zone.key} className="metric-legend-readout" data-metric-zone-readout={zone.key}>
-                  <span>{zone.label}</span>
-                  <code dir="ltr">{zoneReadout(zone)}</code>
-                </div>
-              ))}
             </section>
             </div>
           </div>
@@ -2607,7 +2664,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               })}
               {pointer ? (() => {
                 const px = crispPixel(worldToScreen({ x: pointer.x, y: 0 }, viewport).x);
-                const label = String(Math.round(pointer.x));
+                const label = formatFU(pointer.x, viewport.zoom);
                 const badgeW = Math.max(28, label.length * 5.4 + 10);
                 const badgeX = Math.min(Math.max(2, px + 5), Math.max(2, size.w - badgeW - 2));
                 return (
@@ -2697,7 +2754,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               })}
               {pointer ? (() => {
                 const py = crispPixel(worldToScreen({ x: 0, y: pointer.y }, viewport).y);
-                const label = String(Math.round(pointer.y));
+                const label = formatFU(pointer.y, viewport.zoom);
                 const badgeW = Math.max(20, label.length * 5.4 + 6);
                 const badgeY = Math.min(Math.max(18, py - 7), Math.max(18, size.h - 16));
                 return (
@@ -2755,6 +2812,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               {selected
                 ? `${selected.characterName}، ${FORM_LABELS[selected.form] ?? selected.form}، العرض التقدّمي ${selected.metrics.advanceWidth} وحدة، ${selected.anchors.length} مرساة.`
                 : "لا توجد خانة محددة."}
+              {zones.length > 0
+                ? ` مناطق القياس: ${zones.map((zone) => `${zone.label} ${zoneReadout(zone)}`).join("، ")}.`
+                : " مناطق القياس مخفية."}
             </desc>
             <rect className="ws-background" x={0} y={0} width={size.w} height={size.h} />
             <rect
@@ -2801,7 +2861,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             ) : null}
 
             {visibleMetricLines.map((line) => {
-              const y = worldToScreen({ x: 0, y: line.value as number }, viewport).y;
+              const y = crispPixel(worldToScreen({ x: 0, y: line.value as number }, viewport).y);
               return (
                 <g key={line.key}>
                   <line
@@ -2810,7 +2870,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     className={`metric-line ${line.key} ${line.locked ? "locked" : ""}`}
                     tabIndex={0}
                     role="button"
-                    aria-label={`${line.label} ${line.value} وحدة؛ الأسهم للضبط، Enter لفتح الحقل الرقمي`}
+                    aria-label={`${line.label} ${formatZoneValue(line.value)} وحدة؛ الأسهم للضبط، Enter لفتح الحقل الرقمي`}
                     onDoubleClick={() => focusMetric(line.key)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
@@ -2825,13 +2885,14 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     }}
                   />
                   {metricTagKeys.has(line.key) ? (() => {
-                    const label = `${line.label} ${line.value}`;
+                    const label = `${line.label} ${formatZoneValue(line.value)}`;
                     const tagW = Math.max(64, label.length * 6.2 + 10);
-                    const tagX = size.w - 8 - tagW;
+                    const tagX = canvasRight - 8 - tagW;
                     return (
                       <g aria-hidden="true">
                         <rect x={tagX} y={y - 16} width={tagW} height={15} rx={3} className="metric-tag-bg" />
-                        <text x={size.w - 13} y={y - 5} className="metric-tag" textAnchor="end">{label}</text>
+                        <rect x={tagX} y={y - 16} width={2.5} height={15} className={`metric-tag-key ${line.key}`} />
+                        <text x={canvasRight - 13} y={y - 5} className="metric-tag" textAnchor="end">{label}</text>
                       </g>
                     );
                   })() : null}
@@ -2840,7 +2901,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             })}
 
             {visibleSlotMetricLines.map((line) => {
-              const x = worldToScreen({ x: line.value, y: 0 }, viewport).x;
+              const x = crispPixel(worldToScreen({ x: line.value, y: 0 }, viewport).x);
               const special = line.key.startsWith("advance:");
               return (
                 <g key={line.key}>
@@ -2851,18 +2912,46 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     aria-hidden="true"
                   />
                   {advanceTagKeys.has(line.key) ? (() => {
-                    const label = `${line.label} ${round(line.value)}`;
+                    const label = `${line.label} ${formatZoneValue(line.value)}`;
                     const tagW = Math.max(56, label.length * 5.8 + 10);
+                    const tagX = Math.min(Math.max(canvasLeft + 4, x + 4), Math.max(canvasLeft + 4, canvasRight - tagW - 4));
                     return (
                       <g aria-hidden="true">
-                        <rect x={x + 4} y={size.h - 57} width={tagW} height={14} rx={3} className="advance-tag-bg" />
-                        <text x={x + 9} y={size.h - 47} className={`advance-tag ${special ? "boundary" : ""}`}>{label}</text>
+                        <rect x={tagX} y={size.h - 57} width={tagW} height={14} rx={3} className="advance-tag-bg" />
+                        <rect x={tagX} y={size.h - 57} width={2.2} height={14} className={`advance-tag-key ${special ? "advance" : "bearing"}`} />
+                        <text x={tagX + 6} y={size.h - 47} className={`advance-tag ${special ? "boundary" : ""}`}>{label}</text>
                       </g>
                     );
                   })() : null}
                 </g>
               );
             })}
+
+            {zoneLabels.length > 0 ? (
+              <g className="ws-zone-labels" aria-hidden="true">
+                {zoneLabels.map(({ zone, y }) => (
+                  <g
+                    key={zone.key}
+                    className={`metric-zone-label tone-${zone.tone}${zone.locked ? " locked" : ""}`}
+                    data-metric-zone-label={zone.key}
+                    transform={`translate(${zoneLabelX} ${y})`}
+                  >
+                    <rect className="zone-label-swatch" x={0} y={-4.5} width={7} height={7} rx={1.5} />
+                    <text
+                      className="zone-label-text"
+                      x={11}
+                      y={2.5}
+                      style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                    >
+                      {zone.label}
+                      <tspan className="zone-label-range" dx={5} direction="ltr" unicodeBidi="isolate">
+                        {zoneReadout(zone)}
+                      </tspan>
+                    </text>
+                  </g>
+                ))}
+              </g>
+            ) : null}
 
             {prefs.guides.map((guide) => {
               if (!guidesVisible || !guide.visible || (guide.scope !== "project" && guide.scope !== selected?.slotId)) return null;
@@ -3168,8 +3257,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   return <line key={guide.id} x1={from} y1={y} x2={to} y2={y} />;
                 })}
                 {smartCues[0] ? (
-                  <text className="smart-guide-label" x={12} y={size.h - 26}>
-                    {smartCues[0].label} · {round(smartCues[0].value)} FU
+                  <text className="smart-guide-label" x={canvasLeft + 14} y={size.h - 40}>
+                    {smartCues[0].label} · {formatFU(smartCues[0].value, viewport.zoom)} FU
                   </text>
                 ) : null}
               </g>
@@ -3187,8 +3276,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   return <line key={target.id} x1={0} y1={y} x2={size.w} y2={y} />;
                 })}
                 {snap.active[0] ? (
-                  <text className="snap-label" x={12} y={size.h - 12}>
-                    {snap.active[0].label} · Δ {round(snapDistanceFU(snap, viewport.zoom))} FU
+                  <text className="snap-label" x={canvasLeft + 14} y={size.h - 40}>
+                    {snap.active[0].label} · Δ {formatFU(snapDistanceFU(snap, viewport.zoom), viewport.zoom)} FU
                   </text>
                 ) : null}
               </g>
@@ -3196,7 +3285,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
             <g ref={dragSnapGroupRef} className="snap-cues" aria-hidden="true" />
 
-            {bypassed && dragRef.current ? <text className="snap-bypass" x={12} y={20}>التقاط متوقف (Alt)</text> : null}
+            {bypassed && dragRef.current ? <text className="snap-bypass" x={canvasLeft + 14} y={38}>التقاط متوقف (Alt)</text> : null}
           </svg>
 
           {minimapVisible ? (
@@ -3272,13 +3361,13 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
           <div className="ws-status-strip" role="status" aria-live="polite" aria-label="حالة مساحة الرسم">
             <span className={`status-dot ${snap ? "" : "muted"}`} />
-            <span>{pointer ? `X ${round(pointer.x)} · Y ${round(pointer.y)} FU` : "X — · Y — FU"}</span>
+            <span>{pointer ? `X ${formatFU(pointer.x, viewport.zoom)} · Y ${formatFU(pointer.y, viewport.zoom)} FU` : "X — · Y — FU"}</span>
             <ToolbarDivider />
             <span>تكبير {Math.round(viewport.zoom * 100)}%</span>
             <ToolbarDivider />
             <span>
               {snap?.active[0]
-                ? `التقاط: ${snap.active[0].label} · Δ ${round(snapDistanceFU(snap, viewport.zoom))} FU`
+                ? `التقاط: ${snap.active[0].label} · Δ ${formatFU(snapDistanceFU(snap, viewport.zoom), viewport.zoom)} FU`
                 : prefs.snapEnabled ? "الالتقاط مفعّل" : "الالتقاط متوقف"}
             </span>
             <ToolbarDivider />

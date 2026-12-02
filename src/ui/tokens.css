@@ -62,6 +62,23 @@
   --accent-2: #6fa8ff;
   --accent-2-soft: rgba(111, 168, 255, 0.14);
 
+  /* Measurement zones — one quiet hue per type so areas read at a glance.
+     Base hues tint the canvas; *-strong variants carry 8.5px labels (AA on #141414). */
+  --zone-ascender: #5b6fc0;
+  --zone-ascender-strong: #aab8ff;
+  --zone-body: #3f7f92;
+  --zone-body-strong: #8fd3e6;
+  --zone-cap: #7a5aa8;
+  --zone-cap-strong: #c9aef2;
+  --zone-marks: #96702f;
+  --zone-marks-strong: #ecc27a;
+  --zone-descender: #9b5555;
+  --zone-descender-strong: #efa3a3;
+  --zone-advance: #5c7285;
+  --zone-advance-strong: #a5c2d6;
+  --zone-bearing: #8d5f86;
+  --zone-bearing-strong: #dda8d4;
+
   /* Semantic states */
   --ok: #6fbf9a; /* ready only */
   --ok-dark: #3f7d63;
