@@ -136,7 +136,7 @@ describe("redesigned glyph workspace", () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 
-  it("renders the phase 9 selection box, transform fields and navigation minimap", () => {
+  it("renders the phase 9 selection box and transform fields", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
     );
@@ -146,11 +146,18 @@ describe("redesigned glyph workspace", () => {
     expect(html).toContain("canvas-transform-bar");
     expect(html).toContain("مقياس X");
     expect(html).toContain("دوران");
-    expect(html).toContain("ws-minimap");
-    expect(html).toContain("mini-viewport");
     expect(html).toContain("canvas-view-label");
     expect(html).toContain("تحديد: 1");
     expect(html).not.toContain("ws-marquee");
+  });
+
+  it("keeps the minimap out of the default canvas and offers it as an explicit toggle", () => {
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
+    );
+    expect(html).not.toContain("ws-minimap");
+    expect(html).not.toContain("mini-viewport");
+    expect(html).toContain("الخريطة المصغّرة");
   });
 
   it("renders the four-form strip and live-preview entry point on the canvas", () => {
@@ -177,6 +184,8 @@ describe("redesigned glyph workspace", () => {
     expect(html).toContain("advance-tag-bg");
     expect(html).toContain('direction:ltr');
     expect(html).not.toMatch(/<text(?![^>]*direction:ltr)[^>]*class="tick-label/);
+    // No unlabelled minor tick comb on the rulers: only majors and the origin.
+    expect(html).not.toContain('class="tick"');
   });
 
   it("derives metric zones and groups professional readouts on the canvas", () => {

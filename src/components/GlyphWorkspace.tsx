@@ -327,7 +327,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     return first ? [first] : [];
   });
   const [marquee, setMarquee] = useState<Rect | null>(null);
-  const [minimapVisible, setMinimapVisible] = useState(() => readFlag("fontype:minimap", true));
+  const [minimapVisible, setMinimapVisible] = useState(() => readFlag("fontype:minimap", false));
   const [zonesVisible, setZonesVisible] = useState(() => readFlag("fontype:zones", true));
   const [legendOpen, setLegendOpen] = useState(() => readFlag("fontype:metricLegend", false));
   const [past, setPast] = useState<HistoryEntry[]>([]);
@@ -1908,6 +1908,8 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   const minor = ruler.scale.minor;
   // Minor grid lines only earn their place once they are far enough apart to read.
   const showMinor = minor * viewport.zoom >= 10;
+  // Rulers stay a scale, not a comb: majors carry the numbers, minors are omitted.
+  const showRulerTick = (tick: { major: boolean; origin: boolean }) => tick.major || tick.origin;
 
   const metricLines = metricLayers(metrics);
   const slotMetricLines = sideBearingLayers(selected);
@@ -2549,8 +2551,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             >
               <rect x={0} y={0} width={size.w} height={RULER_THICKNESS} fill="transparent" />
               {xTicks.map((tick) => {
+                if (!showRulerTick(tick)) return null;
                 const x = crispPixel(worldToScreen({ x: tick.value, y: 0 }, viewport).x);
-                const top = tick.origin ? 2 : tick.major ? 10 : 17;
+                const top = tick.origin ? 4 : 15;
                 return (
                   <g key={`x-${tick.value}`}>
                     <line
@@ -2636,8 +2639,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             >
               <rect x={0} y={0} width={RULER_THICKNESS} height={size.h} fill="transparent" />
               {yTicks.map((tick) => {
+                if (!showRulerTick(tick)) return null;
                 const y = crispPixel(worldToScreen({ x: 0, y: tick.value }, viewport).y);
-                const left = tick.origin ? 2 : tick.major ? 10 : 17;
+                const left = tick.origin ? 4 : 15;
                 return (
                   <g key={`y-${tick.value}`}>
                     <line
@@ -3209,6 +3213,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 })}
               />
               {slots.flatMap((slot) => {
+                if (!selectionIds.includes(slot.slotId)) return [];
                 if (!slot.import?.bounds || !slot.import.previewPath) return [];
                 return [
                   <rect

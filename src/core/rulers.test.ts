@@ -11,10 +11,10 @@ import {
 } from "./rulers";
 
 describe("adaptive rulers", () => {
-  it("keeps labels at least 64px apart at every supported zoom", () => {
+  it("keeps labels at least 80px apart at every supported zoom", () => {
     for (const zoom of [0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 4]) {
       const scale = rulerScaleFor(zoom);
-      expect(scale.major * zoom).toBeGreaterThanOrEqual(64);
+      expect(scale.major * zoom).toBeGreaterThanOrEqual(80);
       expect([5, 2, 1]).toContain(scale.divisions);
     }
   });

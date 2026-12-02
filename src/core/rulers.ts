@@ -8,7 +8,7 @@ export const RULER_STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as cons
 /** CSS thickness of both rulers; SVG attributes must match it or ticks drift. */
 export const RULER_THICKNESS = 24;
 /** Minimum on-screen distance between two labelled ticks. */
-export const RULER_LABEL_TARGET_PX = 64;
+export const RULER_LABEL_TARGET_PX = 80;
 
 export interface RulerScale {
   /** Font units between labelled ticks. */

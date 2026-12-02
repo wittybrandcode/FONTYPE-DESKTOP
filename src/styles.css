@@ -810,67 +810,68 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ruler-corner {
   position: absolute; z-index: 21; inset-block-start: 0; inset-inline-start: var(--rail-w);
   width: 24px; height: 24px; display: grid; place-items: center; gap: 0;
-  background: var(--bg-app-2);
-  border-inline-end: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--canvas-bg) 86%, var(--bg-app-2));
+  border-inline-end: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
   color: var(--text-subtle); font-family: var(--font-mono); line-height: 1;
 }
-.ruler-corner small { font-size: 6.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
+.ruler-corner small { font-size: 6.5px; font-weight: 700; letter-spacing: .04em; color: var(--text-subtle); }
 .ruler {
   position: absolute; z-index: 20; display: block; touch-action: none; overflow: visible;
-  background: color-mix(in srgb, var(--bg-app-2) 94%, var(--surface));
+  background: color-mix(in srgb, var(--canvas-bg) 94%, var(--bg-app-2));
   color: var(--text-subtle);
 }
 /* RTL: the rail sits on the right, the inspector on the left. */
 .ruler-h {
-  inset-block-start: 0; inset-inline-start: 0; height: 24px; border-bottom: 1px solid var(--border-strong);
+  inset-block-start: 0; inset-inline-start: 0; height: 24px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
   clip-path: inset(0 var(--rail-w) 0 var(--inspector-w));
 }
 .workspace-editor.inspector-collapsed .ruler-h { clip-path: inset(0 var(--rail-w) 0 0); }
 .ruler-v {
   inset-block-start: 0; inset-inline-start: var(--rail-w);
-  width: 24px; border-inline-end: 1px solid var(--border-strong);
-  background: color-mix(in srgb, var(--bg-app-2) 94%, var(--surface));
+  width: 24px; border-inline-end: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
 }
-.ruler .tick { stroke: color-mix(in srgb, var(--border-strong) 78%, transparent); stroke-width: 1; }
-.ruler .tick.major { stroke: var(--muted); stroke-width: 1; }
+/* Majors carry the numbers; the hover hairline is the only accent in the strip. */
+.ruler .tick { stroke: color-mix(in srgb, var(--text-subtle) 55%, transparent); stroke-width: 1; }
 .ruler .tick.origin { stroke: var(--accent); stroke-width: 1.4; }
-.ruler .tick-label { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.ruler .tick-label { fill: color-mix(in srgb, var(--text-subtle) 72%, transparent); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 .ruler .tick-label.origin { fill: var(--accent); font-weight: 600; }
-.ruler-cursor { stroke: var(--accent); stroke-width: 1; opacity: .75; pointer-events: none; }
+.ruler-cursor { stroke: var(--accent); stroke-width: 1; opacity: .45; pointer-events: none; }
 .ruler-cursor-badge { fill: var(--accent-fill); stroke: color-mix(in srgb, var(--accent) 55%, #000); stroke-width: 1; }
 .ruler-cursor-text { fill: #fff; font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
 .ws-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .ws-canvas.pan-mode { cursor: grab; }
 .ws-canvas.pan-mode:active { cursor: grabbing; }
 .ws-background { fill: var(--canvas-bg); }
-.em-frame { fill: none; stroke: var(--text-subtle); stroke-width: 1; stroke-dasharray: 4 4; opacity: .5; pointer-events: none; }
+.em-frame { fill: none; stroke: var(--text-subtle); stroke-width: 1; stroke-dasharray: 4 4; opacity: .38; pointer-events: none; }
 .ws-grid line { pointer-events: none; }
 .grid-major { stroke: #262626; stroke-width: 1; }
 .grid-minor { stroke: #1d1d1d; stroke-width: 1; }
 .grid-hidden { stroke: transparent; }
 
 /* M4 — one neutral metric language; only baseline, hover and selection use the accent. */
-.metric-line { stroke: color-mix(in srgb, var(--text-subtle) 45%, transparent); stroke-width: 1; stroke-dasharray: 4 4; cursor: ns-resize; }
+.metric-line { stroke: color-mix(in srgb, var(--text-subtle) 38%, transparent); stroke-width: 1; stroke-dasharray: 4 4; cursor: ns-resize; }
 .metric-line.baseline { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.6; }
-.metric-line.ascender, .metric-line.descender { stroke: color-mix(in srgb, var(--text-subtle) 60%, transparent); }
+.metric-line.ascender, .metric-line.descender { stroke: color-mix(in srgb, var(--text-subtle) 52%, transparent); }
 .metric-line.capHeight, .metric-line.arabicBodyHeight { stroke: color-mix(in srgb, var(--text-subtle) 50%, transparent); }
 .metric-line.markTopZone, .metric-line.markBottomZone { stroke: color-mix(in srgb, var(--text-subtle) 38%, transparent); stroke-dasharray: 2 3; }
 .metric-line:hover, .metric-line:focus-visible { stroke: var(--accent); stroke-width: 1.6; outline: none; }
 .metric-line.locked { cursor: default; opacity: .55; stroke-dasharray: 2 3; }
 .metric-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .metric-tag { fill: var(--text-2); font-size: 8.5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
-.advance-line { stroke: color-mix(in srgb, var(--border-strong) 70%, transparent); stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
-.advance-line.advance-boundary { stroke: color-mix(in srgb, var(--accent) 55%, var(--border-strong)); stroke-dasharray: none; stroke-width: 1.2; }
+.advance-line { stroke: color-mix(in srgb, var(--border-strong) 55%, transparent); stroke-width: 1; stroke-dasharray: 3 4; pointer-events: none; }
+.advance-line.advance-boundary { stroke: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); stroke-dasharray: none; stroke-width: 1.2; }
 .advance-tag-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; pointer-events: none; }
 .advance-tag { fill: var(--text-subtle); font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; pointer-events: none; }
 .advance-tag.boundary { fill: var(--text-2); }
 
 /* Professional metric zones: quiet neutral areas; their names live in the legend. */
 .ws-metric-zones { pointer-events: none; }
-.metric-zone { fill: color-mix(in srgb, var(--text-subtle) 4%, transparent); stroke: transparent; shape-rendering: crispEdges; }
-.metric-zone.marks { fill: color-mix(in srgb, var(--text-subtle) 6%, transparent); }
+.metric-zone { fill: color-mix(in srgb, var(--text-subtle) 2.5%, transparent); stroke: transparent; shape-rendering: crispEdges; }
+.metric-zone.marks { fill: color-mix(in srgb, var(--text-subtle) 3.5%, transparent); }
 .metric-zone.advance { fill: transparent; }
-.metric-zone.bearing { fill: color-mix(in srgb, var(--accent) 4%, transparent); }
+.metric-zone.bearing { fill: color-mix(in srgb, var(--accent) 2.5%, transparent); }
 .metric-zone.locked { opacity: .45; }
 @media (forced-colors: active) {
   .metric-zone { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 3; }
