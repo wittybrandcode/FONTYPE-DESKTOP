@@ -10,6 +10,8 @@ from fontTools.pens.basePen import BasePen
 from fontTools.pens.recordingPen import RecordingPen
 from ufoLib2 import Font
 
+from .naming import FontNaming, font_naming
+
 ANCHOR_CLASSES_LIB_KEY = "org.fontype.anchorClasses"
 ANCHOR_NAMES_LIB_KEY = "org.fontype.anchorNames"
 SOURCE_LIB_KEY = "org.fontype.source"
@@ -52,6 +54,44 @@ def _version_parts(value: str) -> tuple[int, int]:
     return max(major, 0), min(max(minor, 0), 999)
 
 
+def _name_records(names: FontNaming) -> list[dict[str, object]]:
+    """Keep the designer-facing names in the compiled name table."""
+
+    records: list[dict[str, object]] = []
+    for name_id, value in (
+        (1, names.family),
+        (2, names.style),
+        (4, names.full_name),
+        (16, names.family),
+        (17, names.style),
+    ):
+        if value:
+            records.append(
+                {
+                    "nameID": name_id,
+                    "platformID": 3,
+                    "encodingID": 1,
+                    "languageID": 0x409,
+                    "string": value,
+                }
+            )
+    return records
+
+
+def _apply_font_naming(info: object, family_name: str, style_name: str) -> FontNaming:
+    """Set both the visible names and the ASCII names required by CFF."""
+
+    names = font_naming(family_name, style_name)
+    info.familyName = names.family  # type: ignore[attr-defined]
+    info.styleName = names.style  # type: ignore[attr-defined]
+    info.openTypeNamePreferredFamilyName = names.ascii_family  # type: ignore[attr-defined]
+    info.openTypeNamePreferredSubfamilyName = names.ascii_style  # type: ignore[attr-defined]
+    info.postscriptFontName = names.postscript_name  # type: ignore[attr-defined]
+    info.postscriptFullName = names.ascii_full_name  # type: ignore[attr-defined]
+    info.openTypeNameRecords = _name_records(names)  # type: ignore[attr-defined]
+    return names
+
+
 def build_ufo(
     *,
     output_path: Path,
@@ -65,8 +105,7 @@ def build_ufo(
 ) -> Path:
     font = Font()
     info = font.info
-    info.familyName = family_name
-    info.styleName = style_name
+    _apply_font_naming(info, family_name, style_name)
     info.unitsPerEm = upm
     info.ascender = ascender
     info.descender = descender
@@ -115,8 +154,7 @@ def build_source_ufo(
     """
     font = Font()
     info = font.info
-    info.familyName = family_name
-    info.styleName = style_name
+    _apply_font_naming(info, family_name, style_name)
     info.unitsPerEm = upm
     info.ascender = int(round(float(metrics.get("ascender") or upm * 0.8)))
     info.descender = int(round(float(metrics.get("descender") or -upm * 0.25)))

@@ -18,6 +18,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.svgLib.path import parse_path
 
 from . import ufo_writer
+from .naming import font_naming
 from .protocol import EngineError
 
 PRIMARY_FORMS = {"isolated", "base", "mark"}
@@ -171,6 +172,7 @@ class ResolvedProject:
     metadata: dict[str, Any] = field(default_factory=dict)
     family: str = "FONTYPE"
     style: str = "Regular"
+    postscript_name: str = "FONTYPE-Regular"
     skipped: list[str] = field(default_factory=list)
     mapped_codepoints: list[int] = field(default_factory=list)
 
@@ -277,14 +279,17 @@ def resolve_project(params: dict[str, Any]) -> ResolvedProject:
         "copyright": str(params.get("copyright") or ""),
         "license": str(params.get("license") or ""),
     }
+    family = str(params.get("familyName") or "FONTYPE")
+    style = str(params.get("styleName") or "Regular")
     return ResolvedProject(
         upm=upm,
         metrics=metrics if isinstance(metrics, dict) else {},
         glyphs=resolved,
         groups=groups,
         metadata=metadata,
-        family=str(params.get("familyName") or "FONTYPE"),
-        style=str(params.get("styleName") or "Regular"),
+        family=family,
+        style=style,
+        postscript_name=font_naming(family, style).postscript_name,
         skipped=skipped,
         mapped_codepoints=mapped,
     )

@@ -155,6 +155,23 @@ export interface ProjectHandle {
   migrationNotes: string[];
 }
 
+/** Read-only Home-screen metadata returned by Rust; never written to .afsp. */
+export interface ProjectSummary {
+  path: string;
+  projectId: string;
+  name: string;
+  family: string;
+  style: string;
+  upm: number;
+  updatedAt: string;
+  slots: number;
+  ready: number;
+  review: number;
+  imported: number;
+  builds: number;
+  available: boolean;
+}
+
 export interface PresetGroupInfo {
   id: string;
   label: string;
@@ -170,6 +187,53 @@ export interface PresetInfo {
   groups: PresetGroupInfo[];
   formsByJoiningType: Record<string, string[]>;
   totalSlots: number;
+}
+
+/** Read-only result of the local OTF/TTF reader; never written to the source font. */
+export interface ImportedFontGlyph {
+  slotId: string;
+  characterName: string;
+  unicode: string;
+  glyphName: string;
+  form: string;
+  joiningType: string;
+  group: string;
+  markClass: string | null;
+  advanceWidth: number;
+  leftSideBearing: number;
+  rightSideBearing: number;
+  previewPath: string;
+  bounds: [number, number, number, number];
+  contours: number;
+  segments: number;
+  anchors: Array<{ name: string; class: string; x: number; y: number }>;
+  findings: ValidationFinding[];
+}
+
+export interface ImportedFontData {
+  ok: boolean;
+  sourcePath: string;
+  sourceFileName: string;
+  fingerprint: string;
+  familyName: string;
+  styleName: string;
+  upm: number;
+  metrics: { ascender: number; descender: number };
+  glyphs: ImportedFontGlyph[];
+  warnings: string[];
+}
+
+export interface CreateProjectFromFontArgs {
+  parent: string;
+  name: string;
+  sourcePath: string;
+  fingerprint: string;
+  familyName: string;
+  styleName: string;
+  upm: number;
+  metrics: { ascender: number; descender: number };
+  glyphs: ImportedFontGlyph[];
+  warnings: string[];
 }
 
 export interface SvgInspection {
