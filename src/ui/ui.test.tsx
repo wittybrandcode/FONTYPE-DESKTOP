@@ -90,6 +90,8 @@ describe("shared UI components", () => {
     const html = renderToStaticMarkup(<ShortcutsDialog open onClose={() => {}} />);
     expect(html).toContain('role="dialog"');
     expect(html).toContain("اختصارات لوحة المفاتيح");
+    expect(html).toContain("أداة القياس");
+    expect(html).toContain("مؤشر التقاطع");
   });
 
   it("renders dense panel headers and section labels", () => {
