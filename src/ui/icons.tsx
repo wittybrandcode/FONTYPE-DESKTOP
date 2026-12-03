@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { Anchor } from "@phosphor-icons/react/dist/csr/Anchor";
+import { Angle } from "@phosphor-icons/react/dist/csr/Angle";
 import { Archive } from "@phosphor-icons/react/dist/csr/Archive";
 import { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";
 import { ArrowClockwise } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
@@ -72,6 +73,7 @@ type PhosphorProps = {
 };
 
 const iconMap = {
+  angle: Angle,
   anchor: Anchor,
   archive: Archive,
   undo: ArrowCounterClockwise,
@@ -89,6 +91,7 @@ const iconMap = {
   history: ClockCounterClockwise,
   command: Command,
   copy: Copy,
+  crosshair: Crosshair,
   guide: Crosshair,
   cube: Cube,
   cursor: Cursor,

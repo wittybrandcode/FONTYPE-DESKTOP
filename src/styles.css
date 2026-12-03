@@ -810,11 +810,15 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ruler-corner {
   position: absolute; z-index: 21; inset-block-start: 0; inset-inline-start: var(--rail-w);
   width: 24px; height: 24px; display: grid; place-items: center; gap: 0;
+  padding: 0; appearance: none; cursor: pointer;
   background: color-mix(in srgb, var(--canvas-bg) 86%, var(--bg-app-2));
   border-inline-end: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
   color: var(--text-subtle); font-family: var(--font-mono); line-height: 1;
 }
+.ruler-corner:hover { color: var(--text); background: var(--surface-hover); }
+.ruler-corner.is-active { color: var(--accent); background: var(--accent-soft); }
+.ruler-corner:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ruler-corner small { font-size: 6.5px; font-weight: 700; letter-spacing: .04em; color: var(--text-subtle); }
 .ruler {
   position: absolute; z-index: 20; display: block; touch-action: none; overflow: visible;
@@ -840,11 +844,41 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .ruler-cursor { stroke: var(--accent); stroke-width: 1; opacity: .45; pointer-events: none; }
 .ruler-cursor-badge { fill: var(--accent-fill); stroke: color-mix(in srgb, var(--accent) 55%, #000); stroke-width: 1; }
 .ruler-cursor-text { fill: #fff; font-size: 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.ruler-spans { pointer-events: none; }
+.ruler-span { pointer-events: none; }
+.ruler-span.advance { fill: color-mix(in srgb, var(--zone-advance-strong) 24%, transparent); }
+.ruler-span.outline { fill: color-mix(in srgb, var(--accent) 78%, transparent); }
+.ruler-span.em { fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+.ruler-pin { cursor: ew-resize; }
+.ruler-v .ruler-pin { cursor: ns-resize; }
+.ruler-pin.locked { cursor: default; }
+.ruler-pin polygon {
+  fill: color-mix(in srgb, var(--accent) 62%, var(--canvas-bg));
+  stroke: var(--canvas-bg);
+  stroke-width: 1;
+}
+.ruler-pin.is-active polygon { fill: var(--text); }
+.ruler-pin:hover polygon { fill: var(--accent); }
 .ws-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .ws-canvas.pan-mode { cursor: grab; }
 .ws-canvas.pan-mode:active { cursor: grabbing; }
+.ws-canvas.tool-measure .workspace-artwork,
+.ws-canvas.tool-measure .anchor-marker,
+.ws-canvas.tool-measure .workspace-guide,
+.ws-canvas.tool-measure .metric-line { pointer-events: none; cursor: crosshair; }
 .ws-background { fill: var(--canvas-bg); }
 .em-frame { fill: color-mix(in srgb, #ffffff 1.8%, transparent); stroke: var(--text-subtle); stroke-width: 1; stroke-dasharray: 4 4; opacity: .38; pointer-events: none; }
+.ws-advance-slot { pointer-events: none; }
+.ws-advance-box {
+  fill: color-mix(in srgb, var(--zone-advance) 4%, transparent);
+  stroke: color-mix(in srgb, var(--zone-advance-strong) 42%, transparent);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.ws-advance-origin { stroke: color-mix(in srgb, var(--zone-advance-strong) 30%, transparent); stroke-width: 1; stroke-dasharray: 2 4; }
+.ws-origin-dot { fill: var(--canvas-bg); stroke: var(--accent); stroke-width: 1.6; }
+.ws-advance-label-bg { fill: color-mix(in srgb, var(--bg-app-2) 88%, transparent); stroke: var(--line); stroke-width: 1; }
+.ws-advance-label { fill: var(--zone-advance-strong); font-size: 8.5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .ws-grid line { pointer-events: none; }
 .grid-major { stroke: #262626; stroke-width: 1; }
 .grid-minor { stroke: #1d1d1d; stroke-width: 1; }
@@ -910,6 +944,12 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
   .metric-zone { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 3; }
   .zone-label-text, .zone-label-range { fill: CanvasText; stroke: none; }
   .zone-label-swatch { fill: CanvasText; }
+  .ws-advance-box, .ws-advance-origin, .ws-caliper-line, .ws-caliper-leg, .ws-crosshair line {
+    stroke: CanvasText;
+  }
+  .ws-advance-label-bg, .ws-caliper-badge rect { fill: Canvas; stroke: CanvasText; }
+  .ws-advance-label, .ws-caliper-badge text { fill: CanvasText; }
+  .ruler-span, .ruler-pin polygon { fill: CanvasText; }
 }
 
 .ws-metric-legend {
@@ -1006,6 +1046,42 @@ pre { direction: ltr; text-align: left; overflow: auto; max-height: 170px; backg
 .snap-cues line { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
 .snap-label { fill: var(--accent); font-size: 9.5px; font-family: var(--font-mono); pointer-events: none; }
 .snap-bypass { fill: var(--muted); font-size: 9.5px; font-family: var(--font-mono); pointer-events: none; }
+.ws-crosshair line { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 3; opacity: .5; pointer-events: none; }
+.ws-caliper { pointer-events: none; }
+.ws-caliper-leg { stroke: var(--zone-body-strong); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; }
+.ws-caliper-line { stroke: var(--zone-body-strong); stroke-width: 1.6; }
+.ws-caliper-point { fill: var(--canvas-bg); stroke: var(--zone-body-strong); stroke-width: 1.5; }
+.ws-caliper-badge rect { fill: var(--bg-app-2); stroke: color-mix(in srgb, var(--zone-body-strong) 72%, transparent); stroke-width: 1; }
+.ws-caliper-badge text {
+  fill: var(--zone-body-strong); font-size: 9.5px; font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ws-measure-hud {
+  /* Top-centre keeps the readout clear of the wrapping transform bar at the
+     bottom, the legend at the inline-start, and the view label at the end. */
+  position: absolute; z-index: 24;
+  inset-block-start: 56px;
+  inset-inline-start: calc(var(--rail-w) + 10px);
+  inset-inline-end: calc(var(--inspector-w) + 10px);
+  margin-inline: auto; width: max-content;
+  max-width: calc(100% - var(--rail-w) - var(--inspector-w) - 20px);
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 5px; border: 1px solid var(--border-strong); background: var(--surface-2);
+  color: var(--text-2); font-size: var(--fs-2xs);
+}
+.ws-measure-hud-tag {
+  padding: 1px 4px; color: var(--zone-body-strong);
+  border: 1px solid color-mix(in srgb, var(--zone-body-strong) 55%, transparent);
+  font-size: 8.5px; font-weight: 600;
+}
+.ws-measure-hud-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.ws-measure-hud-value strong { color: var(--text); font-weight: 500; }
+.ws-measure-clear {
+  display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border: 1px solid transparent; background: transparent; color: var(--text-subtle); cursor: pointer;
+}
+.ws-measure-clear:hover { color: var(--text); border-color: var(--line); background: var(--surface-hover); }
+.ws-measure-clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .workspace-artwork { stroke: var(--muted); }
 .workspace-artwork.is-selected { stroke: var(--accent); }

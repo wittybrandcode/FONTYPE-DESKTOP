@@ -202,6 +202,24 @@ describe("redesigned glyph workspace", () => {
     expect(html).toContain('data-metric-zone-readout="zone-lower-marks"');
   });
 
+  it("draws the advance slot, ruler context and measurement affordances", () => {
+    const html = renderToStaticMarkup(
+      <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,
+    );
+    expect(html).toContain("data-advance-box");
+    expect(html).toContain("data-advance-label");
+    expect(html).toContain("AW 400");
+    expect(html).toContain("data-ruler-spans");
+    expect(html).toContain("data-ruler-pins");
+    expect(html).toContain("data-ruler-corner");
+    expect(html).toContain("data-slot-metrics");
+    expect(html).toContain("LSB 40");
+    expect(html).toContain("RSB 40");
+    expect(html).toContain("data-measure-announcement");
+    expect(html).toContain("أداة القياس");
+    expect(html).toContain("مؤشر التقاطع");
+  });
+
   it("keeps the metric legend collapsed so the canvas stays quiet", () => {
     const html = renderToStaticMarkup(
       <GlyphWorkspace project={importedFixture()} onProject={() => {}} onNotice={() => {}} />,

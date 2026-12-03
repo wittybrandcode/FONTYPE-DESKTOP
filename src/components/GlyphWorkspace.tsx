@@ -64,6 +64,7 @@ import {
   type MetricZone,
 } from "../core/metricLayers";
 import { formSequence, highlightSlotGlyphs, onionForms, previewSummary } from "../core/preview";
+import { caliperLabel, formatAngle, measureCaliper, type CaliperMeasurement } from "../core/caliper";
 import {
   findNode,
   parsePathModel,
@@ -123,7 +124,7 @@ interface Props {
   previewFontPath?: string;
 }
 
-type Tool = "select" | "pan" | "path";
+type Tool = "select" | "pan" | "path" | "measure";
 type SelectionMode = "replace" | "add" | "toggle";
 type TransformField = "x" | "y" | "scaleX" | "scaleY" | "rotation";
 
@@ -143,6 +144,7 @@ type DragState =
   | { kind: "anchor"; anchorId: string }
   | { kind: "guide"; guideId: string; axis: "x" | "y" }
   | { kind: "metric"; key: string }
+  | { kind: "measure"; p1: Point; p2: Point }
   | { kind: "subpath"; startWorld: Point; startOffset: Point }
   | { kind: "node"; nodeId: string; startWorld: Point; startPoint: Point };
 
@@ -350,6 +352,10 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   });
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [minimapVisible, setMinimapVisible] = useState(() => readFlag("fontype:minimap", false));
+  const [crosshairVisible, setCrosshairVisible] = useState(() => readFlag("fontype:crosshair", false));
+  const [measurement, setMeasurement] = useState<CaliperMeasurement | null>(null);
+  /** Announced once per finished measurement, not on every pointer frame. */
+  const [measurementAnnouncement, setMeasurementAnnouncement] = useState("");
   const [zonesVisible, setZonesVisible] = useState(() => readFlag("fontype:zones", true));
   const [legendOpen, setLegendOpen] = useState(() => readFlag("fontype:metricLegend", false));
   const [past, setPast] = useState<HistoryEntry[]>([]);
@@ -452,6 +458,15 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
+      window.localStorage.setItem("fontype:crosshair", crosshairVisible ? "1" : "0");
+    } catch {
+      // Storage is optional; the in-memory toggle still works.
+    }
+  }, [crosshairVisible]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
       window.localStorage.setItem("fontype:metricLegend", legendOpen ? "1" : "0");
     } catch {
       // Storage is optional; the in-memory toggle still works.
@@ -510,6 +525,41 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         : null,
     [bounds],
   );
+
+  /** Advance-width slot: origin, right edge, and ascender→descender span. */
+  const advanceBox = useMemo(() => {
+    if (!selected) return null;
+    const advanceWidth = selected.metrics.advanceWidth;
+    const originX = worldToScreen({ x: 0, y: 0 }, viewport).x;
+    const edgeX = worldToScreen({ x: advanceWidth, y: 0 }, viewport).x;
+    const topY = worldToScreen({ x: 0, y: metrics.ascender }, viewport).y;
+    const bottomY = worldToScreen({ x: 0, y: metrics.descender }, viewport).y;
+    return {
+      advanceWidth,
+      originX,
+      edgeX,
+      originY: worldToScreen({ x: 0, y: 0 }, viewport).y,
+      x: Math.min(originX, edgeX),
+      y: Math.min(topY, bottomY),
+      width: Math.max(1, Math.abs(edgeX - originX)),
+      height: Math.max(1, Math.abs(bottomY - topY)),
+    };
+  }, [selected, viewport, metrics.ascender, metrics.descender]);
+
+  /** Placed artwork bounds drive the ruler span bars. */
+  const placedOutlineBox = useMemo(() => {
+    if (!selected?.import?.bounds) return null;
+    const [xMin, yMin, xMax, yMax] = selected.import.bounds;
+    const placed = transformRect({ xMin, yMin, xMax, yMax }, selected.placement);
+    const topLeft = worldToScreen({ x: placed.xMin, y: placed.yMax }, viewport);
+    const bottomRight = worldToScreen({ x: placed.xMax, y: placed.yMin }, viewport);
+    return {
+      x: topLeft.x,
+      y: topLeft.y,
+      width: Math.max(1, bottomRight.x - topLeft.x),
+      height: Math.max(1, bottomRight.y - topLeft.y),
+    };
+  }, [selected, viewport]);
 
   const ruler = useMemo(
     () => rulerView(viewport, size.w, size.h),
@@ -1026,6 +1076,9 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
     { id: "fit-drawing", label: "احتواء الرسم", description: "ملاءمة حدود الرسم داخل الكانفاس", group: "مساحة العمل", icon: "fit", shortcut: "Home", run: () => setViewport(fitViewport(upm, size.w, size.h, outlineRect)) },
     { id: "fit-em", label: "احتواء الـ Em", description: "عرض مربع الـ Em بالكامل", group: "مساحة العمل", icon: "square", shortcut: "0", run: () => setViewport(fitViewport(upm, size.w, size.h)) },
     { id: "toggle-zones", label: "مناطق القياس", description: "إظهار أو إخفاء مناطق القياس على الكانفاس", group: "مساحة العمل", icon: "cube", shortcut: "Z", run: () => setZonesVisible((value) => !value) },
+    { id: "measure", label: "أداة القياس", description: "قياس المسافة والزوايا بين نقطتين على الكانفاس", group: "مساحة العمل", icon: "angle", shortcut: "Q", run: () => setTool((current) => (current === "measure" ? "select" : "measure")) },
+    { id: "measure-selection", label: "قياس التحديد", description: "قياس قطر حدود الرسم المحدد دون استخدام الفأرة", group: "مساحة العمل", icon: "angle", run: measureSelection },
+    { id: "crosshair", label: "مؤشر التقاطع", description: "إظهار خطي تقاطع أفقي ورأسي عند مؤشر الفأرة", group: "مساحة العمل", icon: "crosshair", shortcut: "X", run: () => setCrosshairVisible((value) => !value) },
     { id: "toggle-metrics", label: "إظهار خطوط القياس", description: "تبديل خطوط القياس على الكانفاس", group: "مساحة العمل", icon: "ruler", run: () => { focusMetric("baseline"); focusInspector("slot"); } },
     { id: "toggle-compare", label: "مقارنة الأشكال", description: "إظهار أو إخفاء شريط الأشكال الأربعة", group: "مساحة العمل", icon: "stack", shortcut: "C", run: () => setCompareVisible((value) => !value) },
     { id: "fix-anchors", label: "إصلاح المراسي", description: "عرض مقترحات المراسي للخانة الحالية", group: "مساحة العمل", icon: "anchor", run: () => { focusInspector("anchor"); void loadAnchorSuggestions(); } },
@@ -1068,6 +1121,16 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       if (document.querySelector('[role="dialog"]')) return;
       const key = event.key.toLowerCase();
       if (key === "escape") {
+        if (measurement) {
+          setMeasurement(null);
+          setMeasurementAnnouncement("");
+          setSnap(null);
+          return;
+        }
+        if (tool === "measure") {
+          setTool("select");
+          return;
+        }
         flushPathEdit("تحرير المسار", false);
         setSelectionIds(selectedId ? [selectedId] : []);
         setSelectedSubpathId(null);
@@ -1133,6 +1196,10 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       } else if (key === "b") {
         setTool((current) => (current === "path" ? "select" : "path"));
         focusInspector("path");
+      } else if (key === "q") {
+        setTool((current) => (current === "measure" ? "select" : "measure"));
+      } else if (key === "x") {
+        setCrosshairVisible((value) => !value);
       } else if (key === "home") {
         event.preventDefault();
         setViewport(fitViewport(upm, size.w, size.h, outlineRect));
@@ -1197,6 +1264,51 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         currentId: guideSnapRef.current,
       },
     );
+  }
+
+  /** One sentence for screen readers, matching the visible caliper badge. */
+  function describeMeasurement(value: CaliperMeasurement): string {
+    return [
+      `المسافة ${formatFU(value.distance, viewport.zoom)} وحدة`,
+      `الفرق الأفقي ${formatFU(value.dx, viewport.zoom)}`,
+      `الفرق الرأسي ${formatFU(value.dy, viewport.zoom)}`,
+      `الزاوية ${formatAngle(value.angleDeg)} درجة`,
+    ].join("، ");
+  }
+
+  /** Keyboard-accessible measurement of the selected artwork's bounds. */
+  function measureSelection() {
+    if (!selected?.import?.bounds) {
+      onNotice("لا يوجد رسم محدد لقياسه", "error");
+      return;
+    }
+    const [xMin, yMin, xMax, yMax] = selected.import.bounds;
+    const placed = transformRect({ xMin, yMin, xMax, yMax }, selected.placement);
+    const next = measureCaliper(
+      { x: placed.xMin, y: placed.yMin },
+      { x: placed.xMax, y: placed.yMax },
+    );
+    setMeasurement(next);
+    setMeasurementAnnouncement(describeMeasurement(next));
+  }
+
+  /** Caliper endpoints honour the same snap targets as anchors and guides. */
+  function snapWorldPoint(target: Point, bypass: boolean): Point {
+    if (bypass || !prefs.snapEnabled) {
+      currentSnapRef.current = null;
+      setSnap(null);
+      return target;
+    }
+    const result = resolveSnap(target, snapTargets, {
+      enabled: prefs.snapTargets,
+      tolerancePx: prefs.snapTolerancePx,
+      hysteresisPx: 3,
+      zoom: latestRef.current.viewport.zoom,
+      currentId: currentSnapRef.current,
+    });
+    currentSnapRef.current = result.winnerId;
+    setSnap(result.snapped ? result : null);
+    return result.point;
   }
 
   function screenRectFor(rect: Rect) {
@@ -1315,6 +1427,16 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
         x: drag.startViewport.x + (screen.x - drag.startScreen.x),
         y: drag.startViewport.y + (screen.y - drag.startScreen.y),
       });
+      return;
+    }
+
+    if (drag.kind === "measure") {
+      const target = snapWorldPoint(world, data.altKey);
+      drag.p2 = target;
+      setMeasurement(measureCaliper(drag.p1, target));
+      // The caliper endpoint snaps; the crosshair and position readout follow
+      // the actual cursor so the offset stays visible.
+      queuePointer(world);
       return;
     }
 
@@ -1512,6 +1634,19 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
 
+    if (drag.kind === "measure") {
+      // Commit the last frame explicitly: React state may still be one frame
+      // behind at pointer-up, and a click without a drag is not a measurement.
+      const final = measureCaliper(drag.p1, drag.p2);
+      if (final.distance >= 1) {
+        setMeasurement(final);
+        setMeasurementAnnouncement(describeMeasurement(final));
+      } else {
+        setMeasurement(null);
+        setMeasurementAnnouncement("");
+      }
+    }
+
     if (drag.kind === "marquee") {
       const rect = marqueeRef.current;
       if (rect) {
@@ -1536,7 +1671,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
       }
       setMarquee(null);
       marqueeRef.current = null;
-    } else if (drag.kind !== "pan" && dragOriginRef.current) {
+    } else if (drag.kind !== "pan" && drag.kind !== "measure" && dragOriginRef.current) {
       let snapshot = latestRef.current.project.project;
       if (drag.kind === "move") {
         const preview = dragPreviewRef.current;
@@ -2390,6 +2525,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
           <IconButton icon="cursor" label="أداة التحديد" shortcut="V" active={tool === "select"} onClick={() => setTool("select")} />
           <IconButton icon="hand" label="أداة التحريك" shortcut="H" active={tool === "pan"} onClick={() => setTool("pan")} />
           <IconButton icon="target" label="تحرير عُقد المسار" shortcut="B" active={tool === "path"} onClick={() => { setTool((current) => (current === "path" ? "select" : "path")); focusInspector("path"); }} />
+          <IconButton icon="angle" label="أداة القياس" shortcut="Q" active={tool === "measure"} onClick={() => setTool((current) => (current === "measure" ? "select" : "measure"))} />
           <ToolbarDivider />
           <span className="ws-rail-section" aria-hidden="true">عرض</span>
           <IconButton icon="anchor" label="إظهار المراسي" shortcut="A" active={anchorsVisible} onClick={() => setAnchorsVisible((value) => !value)} />
@@ -2398,6 +2534,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
           <IconButton icon="ruler" label="المساطر" shortcut="R" active={prefs.rulersVisible} onClick={() => updatePrefs({ rulersVisible: !prefs.rulersVisible })} />
           <IconButton icon="grid" label="الشبكة" shortcut="D" active={prefs.gridVisible} onClick={() => updatePrefs({ gridVisible: !prefs.gridVisible })} />
           <IconButton icon="magnet" label="الالتقاط الذكي" shortcut="S" active={prefs.snapEnabled} onClick={() => updatePrefs({ snapEnabled: !prefs.snapEnabled })} />
+          <IconButton icon="crosshair" label="مؤشر التقاطع" shortcut="X" active={crosshairVisible} onClick={() => setCrosshairVisible((value) => !value)} />
           <span className="ws-rail-spacer" />
           <span className="ws-rail-label">FU</span>
         </div>
@@ -2444,6 +2581,11 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             <span>الموضع</span>
             <strong dir="ltr">{pointer ? `X ${formatFU(pointer.x, viewport.zoom)} · Y ${formatFU(pointer.y, viewport.zoom)}` : "X — · Y —"}</strong>
             <small dir="ltr">{`${Math.round(viewport.zoom * 100)}% · ${formatFU(1 / viewport.zoom, viewport.zoom)} FU/px · ${upm} FU`}</small>
+            <small data-slot-metrics dir="ltr">
+              {selected
+                ? `AW ${formatFU(selected.metrics.advanceWidth, viewport.zoom)} · LSB ${formatFU(selected.metrics.leftSideBearing, viewport.zoom)} · RSB ${formatFU(selected.metrics.rightSideBearing, viewport.zoom)}`
+                : "AW — · LSB — · RSB —"}
+            </small>
             <span>تحديد: {selectionIds.length}</span>
           </div>
 
@@ -2595,7 +2737,17 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
           <div className="ws-canvas-wrap" ref={wrapRef}>
           {prefs.rulersVisible ? (
-            <div className="ruler-corner" title="وحدات الخط (Font Units)"><small>FU</small></div>
+            <button
+              type="button"
+              className={`ruler-corner ${crosshairVisible ? "is-active" : ""}`}
+              data-ruler-corner
+              title={crosshairVisible ? "إخفاء مؤشر التقاطع (X)" : "إظهار مؤشر التقاطع (X)"}
+              aria-label={crosshairVisible ? "إخفاء مؤشر التقاطع" : "إظهار مؤشر التقاطع"}
+              aria-pressed={crosshairVisible}
+              onClick={() => setCrosshairVisible((value) => !value)}
+            >
+              <Icon name="crosshair" size={11} />
+            </button>
           ) : null}
           {prefs.rulersVisible ? (
             <svg
@@ -2639,6 +2791,26 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               onPointerLeave={() => { if (!dragRef.current) queuePointer(null); }}
             >
               <rect x={0} y={0} width={size.w} height={RULER_THICKNESS} fill="transparent" />
+              <g className="ruler-spans" data-ruler-spans aria-hidden="true">
+                {advanceBox ? (
+                  <rect
+                    className="ruler-span advance"
+                    x={Math.min(advanceBox.originX, advanceBox.edgeX)}
+                    y={RULER_THICKNESS - 3}
+                    width={Math.max(1, Math.abs(advanceBox.edgeX - advanceBox.originX))}
+                    height={3}
+                  />
+                ) : null}
+                {placedOutlineBox ? (
+                  <rect
+                    className="ruler-span outline"
+                    x={placedOutlineBox.x}
+                    y={RULER_THICKNESS - 3}
+                    width={placedOutlineBox.width}
+                    height={3}
+                  />
+                ) : null}
+              </g>
               {xTicks.map((tick) => {
                 if (!showRulerTick(tick)) return null;
                 const x = crispPixel(worldToScreen({ x: tick.value, y: 0 }, viewport).x);
@@ -2662,6 +2834,35 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   </g>
                 );
               })}
+              <g className="ruler-pins" data-ruler-pins aria-hidden="true">
+                {prefs.guides
+                  .filter((guide) =>
+                    guide.visible &&
+                    guide.orientation === "vertical" &&
+                    (guide.scope === "project" || guide.scope === selected?.slotId),
+                  )
+                  .map((guide) => {
+                    const x = crispPixel(worldToScreen({ x: guide.positionFU, y: 0 }, viewport).x);
+                    if (x < 0 || x > size.w) return null;
+                    const active = selectedGuideId === guide.guideId;
+                    return (
+                      <g
+                        key={`pin-x-${guide.guideId}`}
+                        className={`ruler-pin ${guide.locked ? "locked" : ""} ${active ? "is-active" : ""}`}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          event.stopPropagation();
+                          setSelectedGuideId(guide.guideId);
+                          if (guide.locked) return;
+                          beginDrag({ kind: "guide", guideId: guide.guideId, axis: "x" }, event);
+                        }}
+                      >
+                        <rect x={x - 5} y={0} width={10} height={RULER_THICKNESS} fill="transparent" />
+                        <polygon points={`${x - 4.5},${RULER_THICKNESS - 8} ${x + 4.5},${RULER_THICKNESS - 8} ${x},${RULER_THICKNESS - 1}`} />
+                      </g>
+                    );
+                  })}
+              </g>
               {pointer ? (() => {
                 const px = crispPixel(worldToScreen({ x: pointer.x, y: 0 }, viewport).x);
                 const label = formatFU(pointer.x, viewport.zoom);
@@ -2727,6 +2928,33 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               onPointerLeave={() => { if (!dragRef.current) queuePointer(null); }}
             >
               <rect x={0} y={0} width={RULER_THICKNESS} height={size.h} fill="transparent" />
+              <g className="ruler-spans" data-ruler-spans aria-hidden="true">
+                <rect
+                  className="ruler-span em"
+                  x={RULER_THICKNESS - 3}
+                  y={Math.min(
+                    worldToScreen({ x: 0, y: metrics.ascender }, viewport).y,
+                    worldToScreen({ x: 0, y: metrics.descender }, viewport).y,
+                  )}
+                  width={3}
+                  height={Math.max(
+                    1,
+                    Math.abs(
+                      worldToScreen({ x: 0, y: metrics.descender }, viewport).y -
+                      worldToScreen({ x: 0, y: metrics.ascender }, viewport).y,
+                    ),
+                  )}
+                />
+                {placedOutlineBox ? (
+                  <rect
+                    className="ruler-span outline"
+                    x={RULER_THICKNESS - 3}
+                    y={placedOutlineBox.y}
+                    width={3}
+                    height={placedOutlineBox.height}
+                  />
+                ) : null}
+              </g>
               {yTicks.map((tick) => {
                 if (!showRulerTick(tick)) return null;
                 const y = crispPixel(worldToScreen({ x: 0, y: tick.value }, viewport).y);
@@ -2752,6 +2980,35 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   </g>
                 );
               })}
+              <g className="ruler-pins" data-ruler-pins aria-hidden="true">
+                {prefs.guides
+                  .filter((guide) =>
+                    guide.visible &&
+                    guide.orientation === "horizontal" &&
+                    (guide.scope === "project" || guide.scope === selected?.slotId),
+                  )
+                  .map((guide) => {
+                    const y = crispPixel(worldToScreen({ x: 0, y: guide.positionFU }, viewport).y);
+                    if (y < 0 || y > size.h) return null;
+                    const active = selectedGuideId === guide.guideId;
+                    return (
+                      <g
+                        key={`pin-y-${guide.guideId}`}
+                        className={`ruler-pin ${guide.locked ? "locked" : ""} ${active ? "is-active" : ""}`}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          event.stopPropagation();
+                          setSelectedGuideId(guide.guideId);
+                          if (guide.locked) return;
+                          beginDrag({ kind: "guide", guideId: guide.guideId, axis: "y" }, event);
+                        }}
+                      >
+                        <rect x={0} y={y - 5} width={RULER_THICKNESS} height={10} fill="transparent" />
+                        <polygon points={`${RULER_THICKNESS - 8},${y - 4.5} ${RULER_THICKNESS - 8},${y + 4.5} ${RULER_THICKNESS - 1},${y}`} />
+                      </g>
+                    );
+                  })}
+              </g>
               {pointer ? (() => {
                 const py = crispPixel(worldToScreen({ x: 0, y: pointer.y }, viewport).y);
                 const label = formatFU(pointer.y, viewport.zoom);
@@ -2778,7 +3035,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
 
           <svg
             ref={canvasRef}
-            className={`ws-canvas ${panMode ? "pan-mode" : ""} ${dragging ? "is-dragging" : ""} ${dragKind ? `drag-${dragKind}` : ""}`}
+            className={`ws-canvas ${panMode ? "pan-mode" : ""} ${tool === "measure" ? "tool-measure" : ""} ${dragging ? "is-dragging" : ""} ${dragKind ? `drag-${dragKind}` : ""}`}
             width={size.w}
             height={size.h}
             viewBox={`0 0 ${size.w} ${size.h}`}
@@ -2793,6 +3050,13 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               canvasRef.current?.focus({ preventScroll: true });
               if (panMode || event.button !== 0) {
                 beginDrag({ kind: "pan", startScreen: localPoint(event), startViewport: viewport }, event);
+                return;
+              }
+              if (tool === "measure") {
+                const p1 = snapWorldPoint(screenToWorld(localPoint(event), viewport), event.altKey);
+                setMeasurement(measureCaliper(p1, p1));
+                setMeasurementAnnouncement("");
+                beginDrag({ kind: "measure", p1, p2: p1 }, event);
                 return;
               }
               const mode: SelectionMode = event.shiftKey ? "add" : event.ctrlKey || event.metaKey ? "toggle" : "replace";
@@ -2824,6 +3088,26 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               width={upm * viewport.zoom}
               height={upm * viewport.zoom}
             />
+
+            {advanceBox ? (
+              <g className="ws-advance-slot" aria-hidden="true">
+                <rect
+                  className="ws-advance-box"
+                  data-advance-box
+                  x={advanceBox.x}
+                  y={advanceBox.y}
+                  width={advanceBox.width}
+                  height={advanceBox.height}
+                />
+                <line
+                  className="ws-advance-origin"
+                  x1={advanceBox.originX}
+                  y1={0}
+                  x2={advanceBox.originX}
+                  y2={size.h}
+                />
+              </g>
+            ) : null}
 
             {zones.length > 0 ? (
               <g className="ws-metric-zones" aria-hidden="true">
@@ -2879,6 +3163,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                       } else onMetricKeyDown(event, line.key, line.locked, line.value);
                     }}
                     onPointerDown={(event) => {
+                      if (tool === "measure") return;
                       if (line.locked) return;
                       event.stopPropagation();
                       beginDrag({ kind: "metric", key: line.key }, event);
@@ -2969,6 +3254,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                       onFocus={() => setSelectedGuideId(guide.guideId)}
                       onKeyDown={(event) => onGuideKeyDown(event, guide)}
                       onPointerDown={(event) => {
+                        if (tool === "measure") return;
                         if (guide.locked) return;
                         event.stopPropagation();
                         setSelectedGuideId(guide.guideId);
@@ -2992,6 +3278,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     onFocus={() => setSelectedGuideId(guide.guideId)}
                     onKeyDown={(event) => onGuideKeyDown(event, guide)}
                     onPointerDown={(event) => {
+                      if (tool === "measure") return;
                       if (guide.locked) return;
                       event.stopPropagation();
                       setSelectedGuideId(guide.guideId);
@@ -3029,6 +3316,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                     transform={artworkTransformFor(slot)}
                     className={`workspace-artwork ${isSelected ? "is-selected" : ""} ${tool === "path" ? "is-parted" : ""}`}
                     onPointerDown={(event) => {
+                      if (tool === "measure") return;
                       event.stopPropagation();
                       canvasRef.current?.focus({ preventScroll: true });
                       const id = slot.slotId;
@@ -3061,6 +3349,29 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                 استورد رسم SVG لهذه الخانة لعرضه على مساحة العمل
               </text>
             )}
+
+            {advanceBox ? (
+              <g className="ws-advance-slot ws-advance-overlay" aria-hidden="true">
+                <circle className="ws-origin-dot" cx={advanceBox.originX} cy={advanceBox.originY} r={3.2} />
+                {(() => {
+                  const label = `AW ${formatFU(advanceBox.advanceWidth, viewport.zoom)}`;
+                  const labelW = Math.max(46, label.length * 5.6 + 10);
+                  const preferRight = advanceBox.edgeX + 7 + labelW <= size.w - 4;
+                  const labelX = preferRight
+                    ? advanceBox.edgeX + 7
+                    : Math.max(4, advanceBox.edgeX - labelW - 7);
+                  const labelY = Math.min(Math.max(2, advanceBox.originY - 16), Math.max(2, size.h - 18));
+                  return (
+                    <g data-advance-label transform={`translate(${labelX} ${labelY})`}>
+                      <rect className="ws-advance-label-bg" width={labelW} height={14} rx={2.5} />
+                      <text className="ws-advance-label" x={5} y={10} style={{ direction: "ltr", unicodeBidi: "isolate" }}>
+                        {label}
+                      </text>
+                    </g>
+                  );
+                })()}
+              </g>
+            ) : null}
 
             {tool === "path" && selected?.import?.previewPath ? (
               <g className="subpath-layer" aria-label="أقسام المسار">
@@ -3156,7 +3467,12 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             ) : null}
 
             {selectionScreenBounds && selectionWorldBounds && renderedSlots.length > 0 && !panMode ? (
-              <g ref={selectionRef} className="ws-transform-box" aria-hidden="true">
+              <g
+                ref={selectionRef}
+                className="ws-transform-box"
+                aria-hidden="true"
+                pointerEvents={tool === "measure" ? "none" : undefined}
+              >
                 <rect
                   ref={selectionBoxRef}
                   className="ws-transform-outline"
@@ -3223,6 +3539,7 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
                   className={`anchor-marker ${anchor.locked ? "locked" : ""} ${anchor.needsReview ? "review" : ""}`}
                   style={{ "--anchor-color": info.color } as CSSProperties}
                   onPointerDown={(event) => {
+                    if (tool === "measure") return;
                     if (anchor.locked) return;
                     event.stopPropagation();
                     beginDrag({ kind: "anchor", anchorId: anchor.anchorId }, event);
@@ -3284,6 +3601,59 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
             ) : null}
 
             <g ref={dragSnapGroupRef} className="snap-cues" aria-hidden="true" />
+
+            {crosshairVisible && pointer ? (
+              <g className="ws-crosshair" aria-hidden="true">
+                <line
+                  x1={crispPixel(worldToScreen({ x: pointer.x, y: 0 }, viewport).x)}
+                  y1={0}
+                  x2={crispPixel(worldToScreen({ x: pointer.x, y: 0 }, viewport).x)}
+                  y2={size.h}
+                />
+                <line
+                  x1={0}
+                  y1={crispPixel(worldToScreen({ x: 0, y: pointer.y }, viewport).y)}
+                  x2={size.w}
+                  y2={crispPixel(worldToScreen({ x: 0, y: pointer.y }, viewport).y)}
+                />
+              </g>
+            ) : null}
+
+            {measurement && measurement.distance >= 1 ? (() => {
+              const p1 = worldToScreen(measurement.p1, viewport);
+              const p2 = worldToScreen(measurement.p2, viewport);
+              const label = caliperLabel(measurement, (value) => formatFU(value, viewport.zoom));
+              const badgeW = Math.max(168, label.length * 5.9 + 16);
+              const midX = (p1.x + p2.x) / 2;
+              const midY = (p1.y + p2.y) / 2;
+              const badgeX = Math.min(Math.max(badgeW / 2 + 6, midX), Math.max(badgeW / 2 + 6, size.w - badgeW / 2 - 6));
+              const badgeY = Math.min(Math.max(22, midY - 22), Math.max(22, size.h - 30));
+              return (
+                <g
+                  className="ws-caliper"
+                  data-caliper
+                  role="img"
+                  aria-label={`قياس: المسافة ${formatFU(measurement.distance, viewport.zoom)} وحدة، الفرق الأفقي ${formatFU(measurement.dx, viewport.zoom)}، الفرق الرأسي ${formatFU(measurement.dy, viewport.zoom)}، الزاوية ${formatAngle(measurement.angleDeg)} درجة`}
+                >
+                  <line className="ws-caliper-leg" x1={p1.x} y1={p1.y} x2={p2.x} y2={p1.y} />
+                  <line className="ws-caliper-leg" x1={p2.x} y1={p1.y} x2={p2.x} y2={p2.y} />
+                  <line className="ws-caliper-line" x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} />
+                  <circle className="ws-caliper-point" cx={p1.x} cy={p1.y} r={3.5} />
+                  <circle className="ws-caliper-point" cx={p2.x} cy={p2.y} r={3.5} />
+                  <g className="ws-caliper-badge" transform={`translate(${badgeX} ${badgeY})`}>
+                    <rect x={-badgeW / 2} y={-13} width={badgeW} height={18} rx={3} />
+                    <text
+                      x={0}
+                      y={0}
+                      textAnchor="middle"
+                      style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                    >
+                      {label}
+                    </text>
+                  </g>
+                </g>
+              );
+            })() : null}
 
             {bypassed && dragRef.current ? <text className="snap-bypass" x={canvasLeft + 14} y={38}>التقاط متوقف (Alt)</text> : null}
           </svg>
@@ -3357,6 +3727,36 @@ export default function GlyphWorkspace({ project, onProject, onNotice, initialSl
               <rect className="mini-viewport" {...miniViewportRect} />
             </svg>
           ) : null}
+
+          {measurement && measurement.distance >= 1 ? (
+            <div className="ws-measure-hud" role="group" aria-label="نتيجة أداة القياس">
+              <span className="ws-measure-hud-tag">قياس</span>
+              <span dir="ltr" className="ws-measure-hud-value">
+                D <strong>{formatFU(measurement.distance, viewport.zoom)}</strong>
+              </span>
+              <span dir="ltr" className="ws-measure-hud-value">
+                ΔX <strong>{formatFU(measurement.dx, viewport.zoom)}</strong>
+              </span>
+              <span dir="ltr" className="ws-measure-hud-value">
+                ΔY <strong>{formatFU(measurement.dy, viewport.zoom)}</strong>
+              </span>
+              <span dir="ltr" className="ws-measure-hud-value">
+                ∠ <strong>{formatAngle(measurement.angleDeg)}°</strong>
+              </span>
+              <button
+                type="button"
+                className="ws-measure-clear"
+                aria-label="مسح القياس"
+                title="مسح القياس (Esc)"
+                onClick={() => { setMeasurement(null); setMeasurementAnnouncement(""); setSnap(null); }}
+              >
+                <Icon name="close" size={11} />
+              </button>
+            </div>
+          ) : null}
+          <div className="sr-only" role="status" aria-live="polite" data-measure-announcement>
+            {measurementAnnouncement}
+          </div>
           </div>
 
           <div className="ws-status-strip" role="status" aria-live="polite" aria-label="حالة مساحة الرسم">
